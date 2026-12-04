@@ -475,7 +475,7 @@ Every spec-compliant skill is indexed above, including several that overlap heav
 | Skill | Note |
 |-------|------|
 | `pdf-old-20260806` | Legacy snapshot of the `pdf` toolkit (the same four production lines), archived under a dated name. Use `pdf`. |
-| `github-folder-media-player` | Superseded by `github-folder-playlist` v2.0.0 (its frontmatter declares `supersedes: github-folder-media-player`). v1.0 is a single-file prompt-only version of the same player/playlist job; v2.0.0 ships the tested `build_player.py`/`verify.py` pipeline and the verification harness. Use `github-folder-playlist`. |
+| `github-folder-media-player` | Superseded by `github-folder-playlist` v2.1.0 (its frontmatter declares `supersedes: github-folder-media-player`). v1.0 is a single-file prompt-only version of the same player/playlist job; v2.1.0 ships the tested `fetch_inventory.py`/`build_player.py`/`verify.py` pipeline (30-check harness, resolved-LFS sidecar). Use `github-folder-playlist`. |
 
 #### Direct near-duplicates — overlapping scope
 

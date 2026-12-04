@@ -3774,11 +3774,11 @@
 - **Path**: `skills/github-folder-playlist`
 - **SKILL.md**: [`skills/github-folder-playlist/SKILL.md`](/skills/github-folder-playlist/SKILL.md)
 - **Title**: GitHub Folder Playlist
-- **Files**: 15
+- **Files**: 16
 - **Structure**: assets, references, scripts
 - **License**: MIT
 - **Author**: OpenClaw skill collection
-- **Version**: 2.0.0
+- **Version**: 2.1.0
 
 > Builds one self-contained HTML file that lists every file in a public GitHub repository folder as clickable links and streams the selected video or audio in-page on click with sound in Chrome and compatible browsers. Use when the user gives a github.com folder URL (owner/repo/tree/ref/path) and asks for a player, playlist, gallery or index page that plays the folder's media without downloads, or reports that raw.githubusercontent.com downloads instead of playing. Covers GitHub API enumeration, Git LFS pointers, large folders, raw-host MIME and Content-Disposition quirks, autoplay policy, codec compatibility, CSP hardening and verification. Not for private repos, HLS/DASH, transcoding or Markdown embedding.
 
@@ -3968,7 +3968,7 @@ Every spec-compliant skill is indexed above, including several that overlap heav
 | Skill | Note |
 |-------|------|
 | `pdf-old-20260806` | Legacy snapshot of the `pdf` toolkit (the same four production lines), archived under a dated name. Use `pdf`. |
-| `github-folder-media-player` | Superseded by `github-folder-playlist` v2.0.0 (its frontmatter declares `supersedes: github-folder-media-player`). v1.0 is a single-file prompt-only version of the same player/playlist job; v2.0.0 ships the tested `build_player.py`/`verify.py` pipeline and the verification harness. Use `github-folder-playlist`. |
+| `github-folder-media-player` | Superseded by `github-folder-playlist` v2.1.0 (its frontmatter declares `supersedes: github-folder-media-player`). v1.0 is a single-file prompt-only version of the same player/playlist job; v2.1.0 ships the tested `fetch_inventory.py`/`build_player.py`/`verify.py` pipeline (30-check harness, resolved-LFS sidecar). Use `github-folder-playlist`. |
 
 #### Direct near-duplicates — overlapping scope
 
