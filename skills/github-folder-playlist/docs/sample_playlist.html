@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline';
+               media-src https://raw.githubusercontent.com; connect-src https://api.github.com;
+               img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>relax3 · playlist</title>
+<style>
+  :root{color-scheme:dark light;--bg:#0f1419;--panel:#161d24;--fg:#e6edf3;--muted:#8b98a5;
+        --accent:#4da3ff;--border:#2a3441;--hl:#1c2a3a;--warn:#d29922}
+  @media (prefers-color-scheme:light){
+    :root{--bg:#f6f8fa;--panel:#fff;--fg:#1f2328;--muted:#59636e;--accent:#0969da;
+          --border:#d1d9e0;--hl:#ddf4ff;--warn:#9a6700}}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       background:var(--bg);color:var(--fg)}
+  .wrap{max-width:880px;margin:0 auto;padding:0 16px 48px}
+  header{padding:20px 0 12px}
+  h1{margin:0 0 4px;font-size:1.4rem}
+  .sub{margin:0;color:var(--muted);font-size:.9rem}
+  a{color:var(--accent)}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  input[type=search]{flex:1;min-width:180px;padding:8px 10px;border:1px solid var(--border);
+                     border-radius:8px;background:var(--panel);color:var(--fg)}
+  button{padding:8px 12px;border:1px solid var(--border);border-radius:8px;
+         background:var(--panel);color:var(--fg);cursor:pointer;font:inherit}
+  button:hover{border-color:var(--accent)}
+  button:disabled{opacity:.6;cursor:default}
+  label.toggle{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:.9rem}
+  #panel{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;
+         border-bottom:1px solid var(--border)}
+  #player{width:100%;max-height:44vh;background:#000;border-radius:10px;display:block}
+  #placeholder{padding:28px 16px;text-align:center;color:var(--muted);
+               border:1px dashed var(--border);border-radius:10px}
+  .nowbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  #nowName{font-weight:600;flex:1;min-width:140px;overflow-wrap:anywhere}
+  #status{margin:6px 0 0;color:var(--muted);font-size:.9rem;min-height:1.2em}
+  #status.warn{color:var(--warn)}
+  ol#list{list-style:none;margin:14px 0 0;padding:0}
+  li.item{display:flex;gap:10px;align-items:baseline;padding:9px 10px;cursor:pointer;
+          border-bottom:1px solid var(--border)}
+  li.item[aria-current]{background:var(--hl);border-radius:8px}
+  a.play{flex:1;text-decoration:none;overflow-wrap:anywhere}
+  a.play:hover,a.play:focus-visible{text-decoration:underline}
+  .badge{font-size:.72rem;color:var(--muted);border:1px solid var(--border);
+         border-radius:999px;padding:1px 8px;white-space:nowrap}
+  .meta{color:var(--muted);font-size:.82rem;white-space:nowrap}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  footer{margin-top:22px;color:var(--muted);font-size:.85rem}
+  @media (max-width:560px){#player{max-height:34vh}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>relax3</h1>
+    <p class="sub"><span id="count">24 files · 185.2 MB</span> ·
+      <a href="https://github.com/mygithub/misc/tree/main/my-media/folder1"
+         target="_blank" rel="noopener noreferrer">folder on GitHub ↗</a></p>
+    <div class="toolbar">
+      <input id="filter" type="search" placeholder="Filter files…" aria-label="Filter files by name">
+      <button id="sync" type="button" title="Re-read the folder listing from the GitHub API">Sync from GitHub</button>
+      <label class="toggle"><input id="autonext" type="checkbox"> Auto-play next</label>
+    </div>
+  </header>
+
+  <section id="panel" aria-label="Player">
+    <div id="placeholder">Click a file below — it streams here, no download needed.</div>
+    <video id="player" controls playsinline preload="metadata" hidden aria-label="Video player"></video>
+    <div class="nowbar">
+      <button id="prev" type="button" aria-label="Play previous file">⏮ Prev</button>
+      <button id="next" type="button" aria-label="Play next file">Next ⏭</button>
+      <span id="nowName">Nothing playing</span>
+      <a id="download" href="#" target="_blank" rel="noopener noreferrer" hidden>Download ↗</a>
+      <a id="blob" href="#" target="_blank" rel="noopener noreferrer" hidden>On GitHub ↗</a>
+    </div>
+    <p id="status" role="status">Ready — click a file to play it here.</p>
+  </section>
+
+  <noscript><p id="nsWarn">JavaScript is disabled, so in-page playback is unavailable.
+    The links below open the raw files directly (GitHub may serve them as downloads).</p></noscript>
+
+  <ol id="list" aria-label="Files in my-media/folder1">
+      <li class="item" data-name="1080.av1.mp4" data-size="6603976"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av1.mp4">1080.av1.mp4</a><span class="badge">1080p</span><span class="meta">6.3 MB</span></li>
+      <li class="item" data-name="1080.av2.mp4" data-size="18057308"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av2.mp4">1080.av2.mp4</a><span class="badge">1080p</span><span class="meta">17.2 MB</span></li>
+      <li class="item" data-name="1080.av3.mp4" data-size="11666686"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av3.mp4">1080.av3.mp4</a><span class="badge">1080p</span><span class="meta">11.1 MB</span></li>
+      <li class="item" data-name="1080.av4.mp4" data-size="5476860"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av4.mp4">1080.av4.mp4</a><span class="badge">1080p</span><span class="meta">5.2 MB</span></li>
+      <li class="item" data-name="1080.av5.mp4" data-size="10525733"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av5.mp4">1080.av5.mp4</a><span class="badge">1080p</span><span class="meta">10.0 MB</span></li>
+      <li class="item" data-name="1080.av6.mp4" data-size="9553330"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av6.mp4">1080.av6.mp4</a><span class="badge">1080p</span><span class="meta">9.1 MB</span></li>
+      <li class="item" data-name="1080.av7.mp4" data-size="8074276"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av7.mp4">1080.av7.mp4</a><span class="badge">1080p</span><span class="meta">7.7 MB</span></li>
+      <li class="item" data-name="1080.av10.mp4" data-size="8695483"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av10.mp4">1080.av10.mp4</a><span class="badge">1080p</span><span class="meta">8.3 MB</span></li>
+      <li class="item" data-name="1080.av11.mp4" data-size="7287043"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av11.mp4">1080.av11.mp4</a><span class="badge">1080p</span><span class="meta">6.9 MB</span></li>
+      <li class="item" data-name="1080.av12.mp4" data-size="11666686"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av12.mp4">1080.av12.mp4</a><span class="badge">1080p</span><span class="meta">11.1 MB</span></li>
+      <li class="item" data-name="1080.av13.mp4" data-size="4815650"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av13.mp4">1080.av13.mp4</a><span class="badge">1080p</span><span class="meta">4.6 MB</span></li>
+      <li class="item" data-name="1080.av14.mp4" data-size="14195001"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av14.mp4">1080.av14.mp4</a><span class="badge">1080p</span><span class="meta">13.5 MB</span></li>
+      <li class="item" data-name="1080.av16.mp4" data-size="10519629"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av16.mp4">1080.av16.mp4</a><span class="badge">1080p</span><span class="meta">10.0 MB</span></li>
+      <li class="item" data-name="1080.av18.mp4" data-size="7046904"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av18.mp4">1080.av18.mp4</a><span class="badge">1080p</span><span class="meta">6.7 MB</span></li>
+      <li class="item" data-name="1080.av20.mp4" data-size="5878033"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.av20.mp4">1080.av20.mp4</a><span class="badge">1080p</span><span class="meta">5.6 MB</span></li>
+      <li class="item" data-name="1080.gv1.mp4" data-size="8193744"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.gv1.mp4">1080.gv1.mp4</a><span class="badge">1080p</span><span class="meta">7.8 MB</span></li>
+      <li class="item" data-name="1080.gv2.mp4" data-size="3908929"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/1080.gv2.mp4">1080.gv2.mp4</a><span class="badge">1080p</span><span class="meta">3.7 MB</span></li>
+      <li class="item" data-name="720.av1.mp4" data-size="4461494"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/720.av1.mp4">720.av1.mp4</a><span class="badge">720p</span><span class="meta">4.3 MB</span></li>
+      <li class="item" data-name="720.av8.mp4" data-size="8549257"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/720.av8.mp4">720.av8.mp4</a><span class="badge">720p</span><span class="meta">8.2 MB</span></li>
+      <li class="item" data-name="720.av9.mp4" data-size="8365487"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/720.av9.mp4">720.av9.mp4</a><span class="badge">720p</span><span class="meta">8.0 MB</span></li>
+      <li class="item" data-name="720.av15.mp4" data-size="5284151"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/720.av15.mp4">720.av15.mp4</a><span class="badge">720p</span><span class="meta">5.0 MB</span></li>
+      <li class="item" data-name="720.av17.mp4" data-size="4772760"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/720.av17.mp4">720.av17.mp4</a><span class="badge">720p</span><span class="meta">4.6 MB</span></li>
+      <li class="item" data-name="720.av19.mp4" data-size="6092138"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/720.av19.mp4">720.av19.mp4</a><span class="badge">720p</span><span class="meta">5.8 MB</span></li>
+      <li class="item" data-name="720.av21.mp4" data-size="4461494"><a class="play" href="https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/720.av21.mp4">720.av21.mp4</a><span class="badge">720p</span><span class="meta">4.3 MB</span></li>
+  </ol>
+
+  <footer>Source: <code>mygithub/misc</code> · branch <code>main</code> ·
+    media served by <code>raw.githubusercontent.com</code>. Listing baked in on 2026-12-04;
+    use “Sync from GitHub” to refresh it.</footer>
+</div>
+
+<script>
+'use strict';
+/* Single-file playlist for github.com/mygithub/misc/tree/main/my-media/folder1.
+   Click = user gesture, so video.play() with sound is allowed by Chrome's autoplay policy.
+   Raw GitHub URLs download on top-level navigation, but <video> sniffs the container and
+   ignores Content-Disposition, so in-page streaming works. No dependencies, no tracking. */
+(function () {
+  var RAW_BASE  = 'https://raw.githubusercontent.com/mygithub/misc/main/my-media/folder1/';
+  var BLOB_BASE = 'https://github.com/mygithub/misc/blob/main/my-media/folder1/';
+  var API_URL   = 'https://api.github.com/repos/mygithub/misc/contents/my-media/folder1?ref=main';
+  var SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._ ()+-]*$/;          // no '/', no leading dot
+  var VIDEO_EXT = /\.(mp4|webm|ogv|mov|m4v)$/i;
+  var AUDIO_EXT = /\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i;
+
+  var list = document.getElementById('list'),   video = document.getElementById('player'),
+      placeholder = document.getElementById('placeholder'), statusEl = document.getElementById('status'),
+      nowName = document.getElementById('nowName'), dl = document.getElementById('download'),
+      blob = document.getElementById('blob'),   filter = document.getElementById('filter'),
+      syncBtn = document.getElementById('sync'), autonext = document.getElementById('autonext'),
+      countEl = document.getElementById('count');
+  var current = null, durations = {};
+
+  function setStatus(msg, warn) { statusEl.textContent = msg; statusEl.className = warn ? 'warn' : ''; }
+  function fmtSize(b) { return (b / 1048576).toFixed(1) + ' MB'; }
+  function fmtTime(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function nameOf(li) { return li.getAttribute('data-name') || ''; }
+  function isMedia(name) { return VIDEO_EXT.test(name) || AUDIO_EXT.test(name); }
+
+  function sortKey(name) {                                     // 1080 group first, av before gv, numeric order
+    var m = name.match(/^(\d+)\.(av|gv)(\d+)\.mp4$/i);
+    return m ? [0, -parseInt(m[1], 10), m[2].toLowerCase(), parseInt(m[3], 10), name]
+             : [1, 0, '', 0, name];
+  }
+  function cmp(a, b) {
+    var ka = sortKey(a), kb = sortKey(b);
+    for (var i = 0; i < ka.length; i++) {
+      if (ka[i] < kb[i]) return -1;
+      if (ka[i] > kb[i]) return 1;
+    }
+    return 0;
+  }
+
+  function playItem(li) {
+    var a = li.querySelector('a.play');
+    if (!a) return;
+    var name = nameOf(li);
+    if (current) current.removeAttribute('aria-current');
+    current = li;
+    li.setAttribute('aria-current', 'true');
+    placeholder.hidden = true;
+    video.hidden = false;
+    nowName.textContent = name;
+    dl.href = a.href; dl.hidden = false;
+    blob.href = BLOB_BASE + encodeURIComponent(name); blob.hidden = false;
+    setStatus('Loading ' + name + '…');
+    video.src = a.href;
+    var p = video.play();                                      // synchronous call inside the click gesture
+    if (p && p.catch) p.catch(function (err) {
+      if (!err || err.name === 'AbortError') return;           // superseded by a newer click
+      if (err.name === 'NotAllowedError') setStatus('Autoplay was blocked — press ▶ on the player to start.', true);
+    });
+  }
+
+  function visibleItems() {
+    return Array.prototype.filter.call(list.querySelectorAll('li.item'), function (li) { return !li.hidden; });
+  }
+  function step(delta) {
+    var v = visibleItems();
+    if (!v.length) return;
+    var i = current ? v.indexOf(current) : -1;
+    if (i === -1) i = delta > 0 ? -1 : 0;   // current hidden by filter -> start from an end
+    var n = (i + delta + v.length) % v.length;
+    playItem(v[n]);
+  }
+
+  list.addEventListener('click', function (ev) {               // one delegated handler for the whole list
+    if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    var li = ev.target.closest('li.item');
+    if (!li) return;
+    var a = ev.target.closest('a');
+    if (a && !a.classList.contains('play')) return;            // let secondary links behave normally
+    if (!li.querySelector('a.play')) return;
+    ev.preventDefault();
+    playItem(li);
+  });
+
+  video.addEventListener('loadedmetadata', function () {
+    if (!current || !isFinite(video.duration)) return;
+    var name = nameOf(current);
+    durations[name] = fmtTime(video.duration);
+    var meta = current.querySelector('.meta');
+    if (meta) meta.textContent = fmtSize(+current.getAttribute('data-size')) + ' · ' + durations[name];
+  });
+  video.addEventListener('playing', function () { if (current) setStatus('Playing: ' + nameOf(current)); });
+  video.addEventListener('waiting', function () { setStatus('Buffering…'); });
+  video.addEventListener('ended', function () {
+    if (autonext.checked) step(1);                             // permitted: the domain already has a user gesture
+    else setStatus('Ended. Pick the next file, or enable Auto-play next.');
+  });
+  video.addEventListener('error', function () {
+    var e = video.error;
+    if (!e || e.code === 1) return;                            // 1 = aborted by switching files
+    var msg;
+    switch (e.code) {
+      case 2: msg = 'Network error while loading — check your connection and click the file again.'; break;
+      case 3: msg = 'Decode error — the file may be corrupt or use an unsupported codec.'; break;
+      case 4: msg = 'This browser cannot play the file (unsupported codec/container). Try Chrome, Edge or Firefox, or use Download.'; break;
+      default: msg = 'Playback error (MediaError code ' + e.code + ').';
+    }
+    setStatus(msg + ' File: ' + (current ? nameOf(current) : '?'), true);
+  });
+
+  document.getElementById('prev').addEventListener('click', function () { step(-1); });
+  document.getElementById('next').addEventListener('click', function () { step(1); });
+
+  function applyFilter() {
+    var q = filter.value.trim().toLowerCase(), shown = 0;
+    Array.prototype.forEach.call(list.querySelectorAll('li.item'), function (li) {
+      li.hidden = !!q && nameOf(li).toLowerCase().indexOf(q) === -1;
+      if (!li.hidden) shown++;
+    });
+    return shown;
+  }
+  filter.addEventListener('input', applyFilter);
+
+  function makeItem(name, size) {                              // DOM APIs only — never innerHTML with remote data
+    var li = document.createElement('li');
+    li.className = 'item';
+    li.setAttribute('data-name', name);
+    li.setAttribute('data-size', String(size));
+    var a = document.createElement('a');
+    a.textContent = name;
+    a.href = RAW_BASE + encodeURIComponent(name);
+    if (isMedia(name)) { a.className = 'play'; }
+    else { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    li.appendChild(a);
+    var m = name.match(/^(\d+)\./);
+    if (m) {
+      var badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = m[1] + 'p';
+      li.appendChild(badge);
+    }
+    var meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = fmtSize(size) + (durations[name] ? ' · ' + durations[name] : '');
+    li.appendChild(meta);
+    return li;
+  }
+
+  function updateCount() {
+    var items = list.querySelectorAll('li.item'), total = 0;
+    Array.prototype.forEach.call(items, function (li) { total += +li.getAttribute('data-size') || 0; });
+    countEl.textContent = items.length + ' files · ' + fmtSize(total);
+  }
+
+  syncBtn.addEventListener('click', function () {
+    syncBtn.disabled = true;
+    setStatus('Syncing file list from GitHub…');
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, 10000);
+    fetch(API_URL, { signal: ctl.signal, headers: { Accept: 'application/vnd.github+json' } })
+      .then(function (res) {
+        if (!res.ok) throw new Error(res.status === 403 || res.status === 429
+          ? 'GitHub API rate limit reached (60 requests/hour per IP)' : 'GitHub API HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        if (!Array.isArray(data)) throw new Error('unexpected API response');
+        var files = data.filter(function (f) {
+          return f && f.type === 'file' && typeof f.name === 'string' && SAFE_NAME.test(f.name);
+        });
+        if (!files.length) throw new Error('no usable files in response');
+        files.sort(function (a, b) { return cmp(a.name, b.name); });
+        var playingName = current ? nameOf(current) : null;
+        list.textContent = '';
+        current = null;
+        files.forEach(function (f) {
+          var li = makeItem(f.name, +f.size || 0);
+          if (f.name === playingName) { current = li; li.setAttribute('aria-current', 'true'); }
+          list.appendChild(li);
+        });
+        applyFilter();
+        updateCount();
+        setStatus('List synced from GitHub: ' + files.length + ' files.');
+      })
+      .catch(function (err) {
+        setStatus('Sync failed (' + (err.name === 'AbortError' ? 'timeout' : err.message) +
+                  '). Keeping the baked-in list.', true);
+      })
+      .finally(function () { clearTimeout(timer); syncBtn.disabled = false; });
+  });
+
+  updateCount();
+})();
+</script>
+</body>
+</html>
