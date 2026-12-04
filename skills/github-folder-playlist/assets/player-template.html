@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src {{SCRIPT_SRC}}; style-src 'unsafe-inline'; media-src https://raw.githubusercontent.com https://media.githubusercontent.com; connect-src https://api.github.com https://raw.githubusercontent.com https://media.githubusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
-<title>{{TITLE}}</title>
+<title>{{TITLE}} &middot; playlist</title>
 <style>
 :root{color-scheme:dark light;--bg:#0f1419;--fg:#e6edf3;--mu:#8b98a5;--ac:#4da3ff;--bd:#2a3441;--hl:#1c2a3a;--wn:#d29922}
 @media(prefers-color-scheme:light){:root{--bg:#f6f8fa;--fg:#1f2328;--mu:#59636e;--ac:#0969da;--bd:#d1d9e0;--hl:#ddf4ff;--wn:#9a6700}}
@@ -33,8 +33,8 @@ footer{margin-top:20px;color:var(--mu);font-size:.85rem}
 </style>
 </head>
 <body><div class="wrap">
-<h1>{{TITLE}}</h1>
-<p class="sub"><span id="count">{{COUNT}}</span> &middot; <a id="folder" href="#" target="_blank" rel="noopener noreferrer">folder on GitHub</a></p>
+<h1>{{TITLE}} &middot; playlist</h1>
+<p class="sub"><span id="count">{{COUNT}}</span> &middot; <a id="folder" href="#" target="_blank" rel="noopener noreferrer">folder on GitHub &#8599;</a> &middot; baked {{DATE}}</p>
 <div class="bar">
 <input id="filter" type="search" placeholder="Filter files" aria-label="Filter files by name">
 <button id="sync" type="button">Sync from GitHub</button>
@@ -45,19 +45,19 @@ footer{margin-top:20px;color:var(--mu);font-size:.85rem}
 <div id="ph">Click a file below &mdash; it streams here, no download needed.</div>
 <video id="player" controls playsinline preload="metadata" hidden aria-label="Media player"></video>
 <div class="bar">
-<button id="prev" type="button" aria-label="Previous file">Prev</button>
-<button id="next" type="button" aria-label="Next file">Next</button>
+<button id="prev" type="button" aria-label="Previous file">&#9198; Prev</button>
+<button id="next" type="button" aria-label="Next file">Next &#9197;</button>
 <span id="now">Nothing playing</span>
-<a id="dl" href="#" target="_blank" rel="noopener noreferrer" hidden>Download</a>
-<a id="blob" href="#" target="_blank" rel="noopener noreferrer" hidden>On GitHub</a>
+<a id="dl" href="#" target="_blank" rel="noopener noreferrer" hidden>Download &#8599;</a>
+<a id="blob" href="#" target="_blank" rel="noopener noreferrer" hidden>On GitHub &#8599;</a>
 </div>
-<p id="status" role="status">Ready.</p>
+<p id="status" role="status">Ready &mdash; click a file to play it here.</p>
 </section>
-<noscript><p>JavaScript is off, so in-page playback is unavailable. The links below open the raw files directly (GitHub serves them as downloads).</p></noscript>
+<noscript><p>JavaScript is disabled, so in-page playback is unavailable. The links below open the raw files directly (GitHub may serve them as downloads).</p></noscript>
 <ol id="list" aria-label="Files">
 {{ROWS}}
 </ol>
-<footer>Media served by GitHub. Listing baked at build time; use Sync to refresh.</footer>
+<footer>{{FOOTER}}</footer>
 </div>
 <script type="application/json" id="cfg">{{CONFIG}}</script>
 <script>
@@ -114,6 +114,20 @@ F.addEventListener('input',function(){
  var q=F.value.trim().toLowerCase();
  Array.prototype.forEach.call(L.querySelectorAll('li.item'),function(li){li.hidden=!!q&&nm(li).toLowerCase().indexOf(q)<0;});
 });
+function nk(n){
+ var m=/^([0-9]+)[._-]/.exec(n),g=m?-parseInt(m[1],10):0,p=[],t=n.split(/([0-9]+)/),i;
+ for(i=0;i<t.length;i++){if(t[i]!=='')p.push(/^[0-9]+$/.test(t[i])?[0,parseInt(t[i],10)]:[1,t[i].toLowerCase()]);}
+ return [g,p,n];
+}
+function cmp(x,y){
+ var a=nk(x),b=nk(y),i,u,v,n=Math.min(a[1].length,b[1].length);
+ if(a[0]!==b[0])return a[0]-b[0];
+ for(i=0;i<n;i++){u=a[1][i];v=b[1][i];
+  if(u[0]!==v[0])return u[0]-v[0];
+  if(u[1]<v[1])return -1;if(u[1]>v[1])return 1;}
+ if(a[1].length!==b[1].length)return a[1].length-b[1].length;
+ return a[2]<b[2]?-1:a[2]>b[2]?1:0;
+}
 function row(f){
  var li=document.createElement('li');li.className='item';
  li.setAttribute('data-name',f.name);li.setAttribute('data-size',String(f.size||0));
@@ -122,6 +136,9 @@ function row(f){
  if(f.media){a.className='play';}else{a.className='ext';a.target='_blank';a.rel='noopener noreferrer';}
  li.appendChild(a);
  if(f.lfs){var t=document.createElement('span');t.className='tag';t.textContent='LFS';li.appendChild(t);}
+ if(f.lfs===null){var u=document.createElement('span');u.className='tag';u.textContent='LFS?';li.appendChild(u);}
+ var rm=/^([0-9]{3,4})[._-]/.exec(f.name);
+ if(rm){var rt=document.createElement('span');rt.className='tag';rt.textContent=rm[1]+'p';li.appendChild(rt);}
  var m=document.createElement('span');m.className='meta';
  m.textContent=mb(f.size||0)+(dur[f.name]?' \u00b7 '+dur[f.name]:'');li.appendChild(m);
  return li;
@@ -129,7 +146,11 @@ function row(f){
 function head(url){
  var c=new AbortController(),t=setTimeout(function(){c.abort();},10000);
  return fetch(url,{signal:c.signal,headers:{Range:'bytes=0-1023'}}).then(function(r){
-  return r.arrayBuffer();}).finally(function(){clearTimeout(t);});
+  if(r.status===206)return r.arrayBuffer();
+  if(r.body&&r.body.getReader){var rd=r.body.getReader();
+   return rd.read().then(function(x){rd.cancel();return (x.value||new Uint8Array(0)).buffer;});}
+  throw new Error('host ignored Range; refusing a full download');
+ }).finally(function(){clearTimeout(t);});
 }
 function kind(buf){
  var b=new Uint8Array(buf),s='';for(var i=0;i<Math.min(b.length,64);i++)s+=String.fromCharCode(b[i]);
@@ -141,8 +162,10 @@ function kind(buf){
  return 'unknown';
 }
 document.getElementById('probe').addEventListener('click',function(){
- var a=L.querySelector('a.play');if(!a){say('No playable file in the list.',true);return;}
- var btn=this;btn.disabled=true;say('Probing first media file...');
+ var li=(cur&&cur.querySelector('a.play'))?cur:null,v=vis(),i;
+ if(!li){for(i=0;i<v.length;i++){if(v[i].querySelector('a.play')){li=v[i];break;}}}
+ if(!li){say('No playable file in the list.',true);return;}
+ var a=li.querySelector('a.play'),btn=this;btn.disabled=true;say('Probing '+nm(li)+'...');
  head(a.href).then(function(buf){
   var k=kind(buf),msg={
    lfs:'Git LFS pointer, not media. Rebuild with LFS detection (media host).',
@@ -151,7 +174,7 @@ document.getElementById('probe').addEventListener('click',function(){
    webm:'WebM container reachable. If playback still fails, the codec is unsupported here.',
    audio:'Audio container reachable.',
    unknown:'Reachable but unrecognised container - codec may be unsupported here.'}[k];
-  say('Probe: '+k+'. '+msg,k==='lfs'||k==='html'||k==='unknown');
+  say('Probe '+nm(li)+': '+k+'. '+msg,k==='lfs'||k==='html'||k==='unknown');
  }).catch(function(e){say('Probe failed ('+(e.name==='AbortError'?'timeout':e.message)+') - network, CSP or CORS block.',true);})
  .finally(function(){btn.disabled=false;});
 });
@@ -163,7 +186,7 @@ document.getElementById('sync').addEventListener('click',function(){
   return r.json();
  }).then(function(d){
   if(!Array.isArray(d))throw new Error('unexpected response');
-  var ok=[],bad=[];
+  var ok=[],bad=[],unk=[];
   d.forEach(function(f){
    if(!f||f.type!=='file')return;
    if(!safe(f.name)){bad.push(String(f&&f.name));return;}
@@ -172,14 +195,17 @@ document.getElementById('sync').addEventListener('click',function(){
   if(!ok.length)throw new Error('no usable files');
   return Promise.all(ok.map(function(f){
    if(f.size>0&&f.size<1024&&f.media){
-    return head(C.raw+encodeURIComponent(f.name)).then(function(b){f.lfs=kind(b)==='lfs';}).catch(function(){});
+    return head(C.raw+encodeURIComponent(f.name)).then(function(b){f.lfs=kind(b)==='lfs';})
+     .catch(function(){f.lfs=null;unk.push(f.name);});
    }
-  })).then(function(){return {ok:ok,bad:bad};});
+  })).then(function(){return {ok:ok,bad:bad,unk:unk};});
  }).then(function(res){
+  res.ok.sort(function(x,y){return cmp(x.name,y.name);});
   var keep=cur?nm(cur):null;L.textContent='';cur=null;
   res.ok.forEach(function(f){var li=row(f);if(f.name===keep){cur=li;li.setAttribute('aria-current','true');}L.appendChild(li);});
   F.dispatchEvent(new Event('input'));count(res.ok);
-  say('Synced '+res.ok.length+' files.'+(res.bad.length?' SKIPPED unsafe names: '+res.bad.join(', '):''),!!res.bad.length);
+  say('Synced '+res.ok.length+' files.'+(res.bad.length?' SKIPPED unsafe names: '+res.bad.join(', '):'')
+   +(res.unk.length?' LFS unverified: '+res.unk.join(', '):''),!!(res.bad.length||res.unk.length));
  }).catch(function(e){say('Sync failed ('+(e.name==='AbortError'?'timeout':e.message)+'). Keeping baked list.',true);})
  .finally(function(){clearTimeout(t);btn.disabled=false;});
 });

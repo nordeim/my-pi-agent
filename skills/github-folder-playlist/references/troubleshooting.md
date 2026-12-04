@@ -14,11 +14,20 @@
 | Loads but silent | `play()` called after an `await` | Call it synchronously in the handler |
 | Black player, code 4 | Unsupported codec on this device | Named message + Download; run the probe to confirm the container |
 | "Video" is ~130 bytes of text | Git LFS pointer | Rebuild with `--lfs-check`; media host URL |
-| Files missing from the list | >1,000 entries, or UI truncation | Git Trees API; check `truncated` |
+| **LFS build fails verify #03/#25** | Verified against the **raw** inventory, which has no `lfs` key | Verify against `player.html.inventory.json` (resolved sidecar) |
+| **Builder exits 3, `lfs_probe_failed` non-empty** | Raw host unreachable; LFS state unknown | Restore egress and rebuild, or disclose and pass `--allow-unknown-lfs`; never ship a silent guess |
+| **`ALL PASS` on an empty page** | API error object saved as inventory; set checks were vacuous | `fetch_inventory.py` validates shape; builder refuses 0 files; verify #30 |
+| **Row count wrong with a Trees inventory** | Verifier counted every blob in the repo | Pass `--path`; 2.1.0 filters prefix + direct children in both scripts |
+| **List reorders after Sync** | API returns lexicographic order; only the builder sorted | JS `nk()`/`cmp()` + `res.ok.sort(...)`; verify #26 |
+| **Probe downloads the whole file** | Host ignored `Range`, `arrayBuffer()` buffered everything | Require `206`, else one chunk + `cancel()`; verify #29 |
+| **`innerHTML +=` shipped despite #08** | Old regex matched only direct assignment | Compound-assignment regex; run the mutation evals after any harness edit |
+| Files missing from the list | >1,000 entries, or UI truncation | `fetch_inventory.py` Trees walk; check `truncated` |
 | Legitimate files missing after Sync | Over-strict filename allow-list | Minimal validation only; report skipped names |
 | Baked list works, Sync breaks | Path segments unencoded, or `encodeURI` used | Encode every segment; `encodeURIComponent` for names |
 | Baked and synced URLs differ | Python `quote` vs JS `encodeURIComponent` | `safe="!*'()"` in the builder |
+| Baked and synced rows look different | Only one side was edited (P8) | Mirror builder row emission and `row()`, then rebuild |
 | Page loads but no JS runs | Inline script edited after build | Rebuild so the CSP hash matches |
+| Footer date is stale | Date hand-written into the template | Use `{{FOOTER}}`/`{{DATE}}`; `--date` for reproducible rebuilds |
 | Seeking fails | No Range support or `moov` at end | Confirm `Accept-Ranges`; owner remuxes with `+faststart` |
 | Sync HTTP 403/429 | 60 req/hour unauthenticated | Baked list remains; retry later |
 | Sync hangs | No timeout | `AbortController` + 10 s abort |
@@ -33,9 +42,20 @@ On a GitHub raw/media host?
 ├─ No  → different problem (CORS / hosting); out of scope
 └─ Yes → media extension?
           ├─ No  → plain new-tab link (still listed)
-          └─ Yes → LFS pointer?
-                    ├─ Yes → media host URL
-                    └─ No  → raw URL; ship the code-4 fallback regardless
+          └─ Yes → 0 < size < 1024?
+                    ├─ No  → raw URL; ship the code-4 fallback regardless
+                    └─ Yes → probe first 128 bytes
+                              ├─ pointer  → media host URL (lfs: true)
+                              ├─ media    → raw URL (lfs: false)
+                              └─ failed   → lfs: null → builder exit 3, row tagged LFS?
+```
+
+**Which inventory do I verify against?**
+```
+Did the builder resolve LFS (or could it have)?
+├─ Yes → {out}.inventory.json  (resolved-v1: per-file url + lfs)
+└─ No  → raw Contents array, or Trees object WITH --path
+          └─ media suspects <1 KB present? → #27 fails: resolve first
 ```
 
 **What happens on click?**

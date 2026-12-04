@@ -4,7 +4,7 @@ description: Builds one self-contained HTML file that lists every file in a publ
 license: MIT
 compatibility: Requires outbound HTTPS to api.github.com, raw.githubusercontent.com and media.githubusercontent.com. Bundled scripts need Python 3.8+ (standard library only).
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
   author: "OpenClaw skill collection"
   tags: "github, html, video, audio, streaming, autoplay, playlist, csp, zero-dependency"
   last-verified: "2026-12-04"
@@ -17,13 +17,14 @@ metadata:
 github-folder-playlist/
 ├── SKILL.md                      # routing, invariants, gotchas, 6 phases, contracts
 ├── references/
-│   ├── platform-facts.md         # endpoints, headers, corrected codec matrix, autoplay
+│   ├── platform-facts.md         # endpoints, headers, codec matrix, autoplay, matrix
 │   └── troubleshooting.md        # pitfalls, decision trees, anti-patterns, related skills
-├── assets/player-template.html   # tested reference implementation (193 lines)
-├── scripts/ 
-│   ├── build_player.py           # inventory → player.html, LFS, natural sort, CSP hash
-│   └── verify.py                 # 25 static checks, exit-coded
-└── evals/evals.json              # 18 trigger queries + 3 output cases
+├── assets/player-template.html   # reference implementation (219 lines)
+├── scripts/
+│   ├── fetch_inventory.py        # API → inventory.json, Trees fallback, shape-validated
+│   ├── build_player.py           # inventory → player.html + resolved sidecar, CSP hash
+│   └── verify.py                 # 30 static checks, exit-coded
+└── evals/evals.json              # triggers, output cases, mutations, regressions
 ```
 
 Turn a public GitHub folder URL into one dependency-free HTML page: every file is a real
@@ -49,11 +50,12 @@ only; no credentials in any artifact. Present only content the user may distribu
 |---|---|
 | P1 | One click, one play — left-click starts playback with sound, no second "press play" |
 | P2 | Honest links — real `<a href>`, copyable, middle-clickable, useful with JS off |
-| P3 | Fail loud, fail specific — named status for codec, network and autoplay failures |
+| P3 | Fail loud, fail specific — named status for codec, network and autoplay failures; an unverified LFS probe is a **build failure**, never a silent guess |
 | P4 | Zero runtime dependencies — one file, no CDN, no framework, no build step for the user |
 | P5 | Baked + refreshable — list embedded at build time, re-readable from the API on demand |
 | P6 | CSP-locked — four GitHub hosts only, hashed inline script, no `unsafe-eval` |
 | P7 | Honest inventory — **all** files listed; media plays, non-media opens in a new tab; any skipped name is reported |
+| P8 | Baked/synced parity — the builder's rows and the template's `row()` render identically (URL, classes, badges) and sort identically (Python `natkey` ↔ JS `nk`/`cmp`) |
 
 ## 3. Gotchas (load-bearing — do not skip)
 
@@ -62,22 +64,26 @@ only; no credentials in any artifact. Present only content the user may distribu
 | Raw host serves `.mp4` as `application/octet-stream` + `Content-Disposition: attachment` | Top-level link click downloads; a links-only page cannot satisfy P1 |
 | Media elements sniff the container and ignore `Content-Disposition`; `nosniff` blocks only script/style destinations | The same raw URLs stream inside `<video>`; do not "fix" MIME with a proxy |
 | Raw host sends `Accept-Ranges: bytes` and `Access-Control-Allow-Origin: *` | Seeking works; probe and sync work cross-origin, even from `file://` |
-| Contents API caps a directory at 1,000 entries | Above that use the Git Trees API and check `truncated`; a count of exactly 1000 is suspect |
-| Git LFS: raw and `download_url` return a ~130-byte pointer, not media | Detect the pointer and swap to `https://media.githubusercontent.com/media/{owner}/{repo}/{ref}/{path}/` |
+| A host or proxy that **ignores `Range`** answers `200` with the whole body | A naive probe downloads the entire file (88 MB here). Require `206`, else read one chunk and cancel |
+| Contents API caps a directory at 1,000 entries | Above that use the Git Trees API; a count of exactly 1000 is suspect |
+| A **recursive** Trees response contains every path in the repo, and may be `truncated` | Filter to the folder prefix **and** direct children in *both* builder and verifier; prefer `fetch_inventory.py`'s non-recursive walk |
+| The Contents API returns an **object** (`{"message": …}`) on error, not an array | Iterating it yields keys → zero files → an empty page that vacuously passes set checks. Validate shape before saving or building |
+| Git LFS: raw and `download_url` return a ~130-byte pointer, not media | Detect the pointer (media files `0 < size < 1024`) and swap to `https://media.githubusercontent.com/media/{owner}/{repo}/{ref}/{path}/`; record the resolution in the sidecar |
 | Unauthenticated API budget is 60 requests/hour/IP | Bake the list; sync only on demand |
 | User activation is consumed by `await`/`setTimeout` | Call `play()` synchronously in the click handler; resolve LFS at build/sync time, never on click |
 | Python `quote()` and JS `encodeURIComponent()` differ on `!*'()` | Use `safe="!*'()"` so baked and synced URLs are byte-identical |
+| The API returns entries **lexicographically** (`av1, av10, av2`) | Sorting only at build time means the first Sync silently reorders the list (P8) |
 
 ## 4. Workflow
 
 Copy this checklist and track progress:
 
 ```
-- [ ] 1 Recon: inventory.json saved from the API; LFS, duplicates, gaps noted
+- [ ] 1 Recon: fetch_inventory.py → inventory.json; LFS, duplicates, gaps noted
 - [ ] 2 Constraints: observations mapped to mitigations
 - [ ] 3 Architecture: defaults D1-D8 accepted or deviations justified
-- [ ] 4 Build: build_player.py run; report captured
-- [ ] 5 Verify: verify.py ALL PASS; browser matrix run or handed off
+- [ ] 4 Build: build_player.py run; report + resolved sidecar captured
+- [ ] 5 Verify: verify.py against the SIDECAR, ALL PASS; browser matrix run or handed off
 - [ ] 6 Deliver: 7-section output contract, caveats and pre-flight commands
 ```
 
@@ -86,15 +92,18 @@ Copy this checklist and track progress:
 Enumerate from the API, never from the web UI (it lazy-loads and truncates):
 
 ```bash
-curl -sH "Accept: application/vnd.github+json" \
-  "https://api.github.com/repos/{owner}/{repo}/contents/{path}?ref={ref}" > inventory.json
+python scripts/fetch_inventory.py --repo {owner}/{repo} --ref {ref} --path {path} --out inventory.json
 ```
 
-If the directory may exceed 1,000 entries, use
-`…/git/trees/{ref}?recursive=1` instead, check `truncated`, and save that object as
-`inventory.json` — the builder accepts both shapes. Record count, sizes, duplicate blob
-SHAs, numbering gaps, and any file under 1 KB (LFS suspects). Optionally run the header and
-codec pre-flight in `references/platform-facts.md`; if you have no network, say so and defer.
+It validates the response shape (an API error object is never written), falls back to the
+Trees API at the 1,000-entry cap, walks trees **non-recursively** so `truncated` cannot bite,
+and prints count, bytes, duplicate blob SHAs, numbering gaps and LFS suspects. Manual
+equivalent: `curl -sH "Accept: application/vnd.github+json" ".../contents/{path}?ref={ref}"`.
+
+Optionally run the header and codec pre-flight in `references/platform-facts.md`.
+**Split egress is normal**: if *any required host* is unreachable, name which one
+(`api.github.com` vs `raw.githubusercontent.com` vs `media.githubusercontent.com`) and defer
+only the checks that host serves — never the whole verification.
 
 ### Phase 2 — Constraints (~10%)
 
@@ -108,10 +117,10 @@ your answer; do not silently assume.
 | D1 | Bake the inventory into the HTML | Deterministic first paint; no API call on load |
 | D2 | Optional Sync button | Folder drift without a rebuild |
 | D3 | One shared sticky `<video controls playsinline preload="metadata">` | One decode context; native controls; iOS inline |
-| D4 | Natural sort, resolution group first | `av2` before `av10` |
+| D4 | Natural sort, resolution group first — **at build time and after every Sync** | `av2` before `av10`, always (P8) |
 | D5 | Real anchors; intercept plain left-clicks only | P2 |
 | D6 | DOM APIs only + hashed CSP + minimal name validation | No injection sink, no silent drops |
-| D7 | Explicit failure states + Download link + byte probe | P3 |
+| D7 | Explicit failure states + Download link + bounded byte probe of the selected row | P3 |
 | D8 | All files listed; non-media as new-tab links | P7 |
 
 ### Phase 4 — Build (~45%)
@@ -123,23 +132,40 @@ python scripts/build_player.py inventory.json --repo {owner}/{repo} --ref {ref} 
   --path {path} --template assets/player-template.html --out player.html --lfs-check
 ```
 
-It normalises Contents/Trees input, validates names, detects LFS pointers, sorts naturally,
-percent-encodes every path segment, escapes all markup, and emits a CSP hash for the inline
-script. It prints a JSON report: `files`, `media`, `lfs`, `bytes`, `skipped`, `duplicates`.
+It normalises and **validates** Contents/Trees input, rejects error objects and empty
+results, refuses truncated trees, validates names, probes LFS (`0 < size < 1024`, tri-state),
+sorts naturally, percent-encodes every segment, escapes all markup, and emits a CSP hash.
+
+Outputs: the page **and a resolved sidecar** `player.html.inventory.json`
+(`schema: github-folder-playlist/resolved-v1`) carrying per-file `media`, `lfs` and final `url`.
+Report: `files`, `media`, `lfs`, `lfs_files`, `lfs_probe_failed`, `bytes`, `skipped`,
+`duplicates`, `enumeration`, `generated`, `script_sha256`.
+Exit codes: **0** ok · **2** bad/empty/truncated inventory · **3** unresolved LFS probes.
+
+Useful flags: `--title`, `--date YYYY-MM-DD` (byte-identical rebuilds), `--footer HTML`,
+`--inventory-out`, `--allow-empty`, `--allow-unknown-lfs`, `--allow-truncated`.
+Overrides are deliberate, disclosed choices — never defaults.
 
 **Never hand-edit the inline script without rebuilding** — the CSP hash will no longer match
 and the page will run with no JavaScript. To change behaviour, edit
-`assets/player-template.html` and rebuild.
+`assets/player-template.html` and rebuild. **P8: any change to row rendering or ordering must
+be mirrored in the builder and in `row()`/`cmp()`, then rebuilt.**
 
 ### Phase 5 — Verify (~15%)
 
 ```bash
-python scripts/verify.py player.html inventory.json   # exit 0 required
+python scripts/verify.py player.html player.html.inventory.json   # exit 0 required
 ```
 
-25 static checks; fix and re-run until `ALL PASS`. Then execute the browser matrix in
-`references/platform-facts.md`, or hand it to the user and label every unrun row. Report
-executed and deferred checks separately — never present an unrun test as passed.
+**Verify against the resolved sidecar, not the raw inventory** — the raw file has no `lfs`
+key, so a correct LFS build would false-red and a broken one could false-green. Raw
+Contents/Trees input is still accepted (`--path` required for Trees, so the folder filter
+matches the builder). 30 static checks; fix and re-run until `ALL PASS`.
+
+Then run the mutation cases in `evals/evals.json` against your build (each must fail its
+named check), execute the browser matrix in `references/platform-facts.md`, or hand it to
+the user and label every unrun row. Report executed and deferred checks separately — never
+present an unrun test as passed.
 
 ### Phase 6 — Deliver (~5%)
 
@@ -163,17 +189,21 @@ Omitting 5, 6 or 7 is a quality regression.
 
 ## 6. Anti-patterns
 
-Never: render rows with `innerHTML`; wrap `play()` in `setTimeout`/`await`; use a third-party
-MIME-fixing proxy; rely on rewriting `Content-Disposition`; create one `<video>` per file;
-use `<iframe src=rawUrl>`; build a custom scrubber; skip `<noscript>`; dedupe or drop files
-silently; skip CSP; percent-encode only the filename; trust `download_url` for LFS files.
+Never: render rows with `innerHTML` (including `+=`); wrap `play()` in `setTimeout`/`await`;
+use a third-party MIME-fixing proxy; rely on rewriting `Content-Disposition`; create one
+`<video>` per file; use `<iframe src=rawUrl>`; build a custom scrubber; skip `<noscript>`;
+dedupe or drop files silently; skip CSP; percent-encode only the filename; trust
+`download_url` for LFS files; **verify a resolved build against the raw inventory**;
+**accept an API error object or an empty listing as a valid inventory**; **sort only at build
+time**; **call `arrayBuffer()` on a probe response without checking for `206`**.
 
 ## 7. Definition of done
 
 - [ ] Every API entry has exactly one row; href set equals the expected URL set
-- [ ] Skipped names, duplicates and LFS files are named in the handoff
-- [ ] `verify.py` exits 0; browser matrix executed or honestly handed off
+- [ ] Skipped names, duplicates and LFS files are named in the handoff; `lfs_probe_failed` is empty
+- [ ] `verify.py` exits 0 **against the resolved sidecar**; browser matrix executed or honestly handed off
 - [ ] One file, hashed CSP, no injection sinks, no credentials, no third-party code
+- [ ] Baked and synced rendering/ordering identical (P8)
 - [ ] Output contract sections 1–7 present
 
 ## 8. Resources and maintenance
@@ -181,9 +211,14 @@ silently; skip CSP; percent-encode only the filename; trust `download_url` for L
 - `references/platform-facts.md` — endpoints, headers, codec matrix, autoplay, browser matrix. Load when justifying a constraint or resolving a playback failure.
 - `references/troubleshooting.md` — pitfalls, decision trees, related skills. Load when a symptom appears or scope is ambiguous.
 - `assets/player-template.html` — reference implementation. Edit and rebuild; do not inline by hand.
-- `scripts/build_player.py`, `scripts/verify.py` — run, do not read into context.
-- `evals/evals.json` — trigger and output-quality cases.
+- `scripts/fetch_inventory.py`, `scripts/build_player.py`, `scripts/verify.py` — run, do not read into context.
+- `evals/evals.json` — trigger, output, mutation and regression cases.
+
+**Lockstep pairs** (change one, change the other, then rebuild): template `row()` ↔ builder
+row emission; template `nk()`/`cmp()` ↔ builder `natkey()`; template `safe()` ↔
+`build_player.safe_name()` ↔ `verify.safe_name()`; template structure ↔ `verify.py` slices.
 
 Review when: GitHub changes raw-host headers or the Contents schema; browsers change autoplay
-or codec support; the LFS pointer format changes. Semver: patch = wording, minor = new
-branch/check, major = architecture. Update `metadata.last-verified` on each review.
+or codec support; the LFS pointer format changes. Semver: **patch = wording and bug fixes**,
+minor = new branch/check/feature, major = architecture. Update `metadata.last-verified` on
+each review.

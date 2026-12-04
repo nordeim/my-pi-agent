@@ -1,19 +1,61 @@
 #!/usr/bin/env python3
-"""Static verification harness for a generated GitHub folder playlist.
+"""Static verification harness for a generated GitHub folder playlist (30 checks).
 
-Usage: python scripts/verify.py player.html inventory.json
-Exit 0 = all checks pass; exit 1 = any failure. Standard library only.
+Usage: python scripts/verify.py player.html player.html.inventory.json [--path P] [--allow-empty]
+Accepts the resolved sidecar (preferred), a raw Contents array, or a Trees object (--path).
+Exit 0 = all pass | 1 = a check failed | 2 = unusable inventory. Standard library only.
 """
-import json, re, sys, base64, hashlib
+import argparse, base64, hashlib, json, re, sys
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, unquote
 
 HOSTS = {"raw.githubusercontent.com", "media.githubusercontent.com", "api.github.com", "github.com"}
 MEDIA = re.compile(r"[.](mp4|webm|ogv|mov|m4v|mp3|m4a|aac|ogg|opus|wav|flac)$", re.I)
+RESOLVED = "github-folder-playlist/resolved-v1"
+BADGE = r"^([0-9]{3,4})[._-]"
+SINKS = re.compile(r"[.](innerHTML|outerHTML)\s*(?:[+\-*/&|^]|\|\||&&|\?\?)?="
+                   r"|insertAdjacentHTML|document[.]write|\beval\(|\bFunction\(")
+# The builder's own placeholder tokens. A filename may legitimately contain "{{"
+# (e.g. a file literally named {{SCRIPT_SRC}}.mp4 — F14), so check #24 only looks
+# for these tokens OUTSIDE the baked rows, where only the builder writes them.
+TOKENS = re.compile(r"\{\{\s*(?:TITLE|COUNT|ROWS|CONFIG|SCRIPT_SRC|FOOTER|DATE)\s*\}\}")
+
 
 def enc(s):
     return quote(s, safe="!*'()")
+
+
+def safe_name(n):
+    """Lockstep with build_player.safe_name — keep both copies identical."""
+    return (isinstance(n, str) and n != "" and n not in (".", "..")
+            and "/" not in n and "\\" not in n
+            and not any(ord(c) < 32 or ord(c) == 127 for c in n))
+
+
+def load_inventory(p, path):
+    """Resolved sidecar, Contents array or Trees object -> (files, resolved?)."""
+    data = json.loads(Path(p).read_text(encoding="utf-8"))
+    prefix = path.strip("/") + "/" if path.strip("/") else ""
+    if isinstance(data, dict) and data.get("schema") == RESOLVED:
+        return data["files"], True
+    if isinstance(data, dict):
+        if "tree" not in data:
+            raise ValueError("inventory object has no 'tree' (API error payload?)")
+        out = []
+        for e in data["tree"]:
+            q = e.get("path", "")
+            if e.get("type") != "blob" or not q.startswith(prefix):
+                continue
+            rest = q[len(prefix):]
+            if "/" in rest:
+                continue
+            out.append({"name": rest, "size": e.get("size", 0), "sha": e.get("sha")})
+        return out, False
+    if not isinstance(data, list):
+        raise ValueError("inventory must be an array, a Trees object or a resolved sidecar")
+    return [e for e in data if isinstance(e, dict) and e.get("type") == "file"], False
+
 
 class P(HTMLParser):
     VOID = {"meta","link","br","hr","img","input","source","wbr","area","base","col","embed","param","track"}
@@ -21,42 +63,54 @@ class P(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.stack=[]; self.bad=[]; self.ids=set()
         self.play=[]; self.ext=[]; self.links=[]; self.blank=[]; self.items=[]; self.video=[]
+        self.cur=None; self.intag=False
     def handle_starttag(self, tag, attrs):
-        d=dict(attrs)
+        d=dict(attrs); cl=(d.get("class") or "").split()
         if "id" in d: self.ids.add(d["id"])
         if tag=="a":
-            cl=(d.get("class") or "").split()
             if "play" in cl: self.play.append(d.get("href","")); self.links.append(d.get("href",""))
             elif "ext" in cl: self.ext.append(d.get("href","")); self.links.append(d.get("href",""))
             if d.get("target")=="_blank": self.blank.append(d.get("rel",""))
-        if tag=="li": self.items.append(d)
+        if tag=="li" and "item" in cl:
+            d["tags"]=[]; self.items.append(d); self.cur=d
+        if tag=="span" and "tag" in cl: self.intag=True
         if tag=="video": self.video.append(d)
         if tag not in self.VOID: self.stack.append(tag)
     def handle_startendtag(self, tag, attrs):
         self.handle_starttag(tag, attrs)
         if tag not in self.VOID and self.stack and self.stack[-1]==tag: self.stack.pop()
+    def handle_data(self, data):
+        if self.intag and self.cur is not None: self.cur["tags"].append(data.strip())
     def handle_endtag(self, tag):
+        if tag=="span": self.intag=False
+        if tag=="li": self.cur=None
         if tag in self.VOID: return
         if self.stack and self.stack[-1]==tag: self.stack.pop()
         else: self.bad.append(tag)
 
+
 def main():
-    page = Path(sys.argv[1]).read_text(encoding="utf-8")
-    inv = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-    if isinstance(inv, dict): inv = inv.get("tree", [])
-    files = [f for f in inv if isinstance(f, dict) and f.get("type") in ("file", "blob")]
-    names = [f.get("name") or (f.get("path","").split("/")[-1]) for f in files]
-    usable = [n for n in names if n and "/" not in n and "\\" not in n and n not in (".", "..")]
+    ap = argparse.ArgumentParser(description="Static verification for a generated playlist page.")
+    ap.add_argument("page"); ap.add_argument("inventory")
+    ap.add_argument("--path", default=""); ap.add_argument("--allow-empty", action="store_true")
+    a = ap.parse_args()
+    page = Path(a.page).read_text(encoding="utf-8")
+    try:
+        files, resolved = load_inventory(a.inventory, a.path)
+    except ValueError as exc:
+        print("ERROR: %s" % exc, file=sys.stderr); return 2
+    usable = [f for f in files if safe_name(f.get("name"))]
     p = P(); p.feed(page)
     blocks = re.findall(r"<script(?![^>]*application/json)[^>]*>(.*?)</script>", page, re.S)
     js = "\n".join(blocks)
     cfgm = re.search(r'<script type="application/json" id="cfg">(.*?)</script>', page, re.S)
     cfg = json.loads(cfgm.group(1)) if cfgm else {}
     want = set()
-    for f, n in zip(files, names):
-        if not n or "/" in n or "\\" in n or n in (".",".."): continue
-        base = cfg.get("media","") if f.get("lfs") else cfg.get("raw","")
-        want.add(base + enc(n))
+    for f in usable:
+        if resolved:
+            want.add(f["url"])
+        else:
+            want.add((cfg.get("media","") if f.get("lfs") else cfg.get("raw","")) + enc(f["name"]))
     got = set(p.play) | set(p.ext)
     csp = re.search(r'Content-Security-Policy" content="([^"]+)"', page)
     csp = csp.group(1) if csp else ""
@@ -66,17 +120,28 @@ def main():
     ids_used = set(re.findall(r"getElementById\(['\"]([^'\"]+)['\"]\)", js))
     loads = re.findall(r"(?:href|src)=\"(https://[^\"]+)\"", page) + re.findall(r"https://[a-z0-9.-]+", csp)
     hosts = set(re.findall(r"https://([a-z0-9.-]+)", " ".join(loads)))
-    click = js[js.find("L.addEventListener"):js.find("loadedmetadata")]
+    i0, i1 = js.find("L.addEventListener"), js.find("loadedmetadata")
+    click = js[i0:i1] if 0 <= i0 < i1 else ""
+    suspects = [f["name"] for f in usable if MEDIA.search(f["name"]) and 0 < (f.get("size") or 0) < 1024]
+    lfs_ok = all(f.get("lfs") is not None for f in usable) if resolved else not suspects
+    badge_ok = BADGE in js
+    for i in p.items:
+        m = re.match(BADGE, i.get("data-name") or "")
+        if m and ("%sp" % m.group(1)) not in i.get("tags", []):
+            badge_ok = False
+    # F14: row markup may contain "{{" in a legitimate filename; only the builder's
+    # own tokens outside the rows count as unfilled placeholders.
+    outside_rows = re.sub(r'<li class="item".*?</li>', "", page, flags=re.S)
     checks = {
       "01 tag balance": not p.bad and not p.stack,
-      "02 every inventory file has a row": len(p.items) == len(want),
+      "02 every inventory file has a row": len(p.items) == len(usable),
       "03 href set == expected URL set": got == want,
       "04 no duplicate hrefs": len(p.play) + len(p.ext) == len(got),
-      "05 media rows classified correctly": len(p.play) == sum(1 for n in usable if MEDIA.search(n)),
+      "05 media rows classified correctly": len(p.play) == sum(1 for f in usable if MEDIA.search(f["name"])),
       "06 li has data-name + numeric data-size": all(
           i.get("data-name") and (i.get("data-size") or "").isdigit() for i in p.items),
       "07 getElementById targets exist": ids_used <= p.ids,
-      "08 no HTML-injection sinks": not re.search(r"[.](innerHTML|outerHTML)\s*=|insertAdjacentHTML|document[.]write|\beval\(", js),
+      "08 no HTML-injection sinks": not SINKS.search(js),
       "09 CSP present": bool(csp),
       "10 script-src hashed, no unsafe-inline": "sha256-" in csp and "script-src 'unsafe-inline'" not in csp,
       "11 CSP hash matches inline script": ok_hash,
@@ -92,13 +157,19 @@ def main():
       "21 live status region": 'role="status"' in page,
       "22 config JSON cannot break out": cfgm is not None and "<" not in cfgm.group(1),
       "23 encodeURIComponent used for names": "encodeURIComponent(" in js and "encodeURI(" not in js,
-      "24 no unfilled placeholders": "{{" not in page,
+      "24 no unfilled placeholders": not TOKENS.search(outside_rows),
       "25 name matches href": [i.get("data-name") for i in p.items] == [unquote(u.rsplit("/", 1)[-1]) for u in p.links],
+      "26 sync applies natural sort": "function nk(" in js and "ok.sort(" in js,
+      "27 LFS resolution complete": lfs_ok,
+      "28 baked/synced row parity": badge_ok,
+      "29 probe reads a bounded range": "206" in js and "getReader" in js and ".cancel(" in js,
+      "30 non-empty listing": bool(p.items) or a.allow_empty,
     }
     print(json.dumps(checks, indent=1))
     bad = [k for k, v in checks.items() if not v]
     print("ALL PASS" if not bad else "FAILED: " + ", ".join(bad))
-    sys.exit(0 if not bad else 1)
+    return 0 if not bad else 1
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

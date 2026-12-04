@@ -16,8 +16,9 @@ components embedded in the patching plan (§4), via the plan's own runbook (§5)
   error/empty guards, LFS tri-state, all 6 mutations, and JS↔Python sort
   parity on 57 names. Two *eval-expectation* inconsistencies inside the plan
   document itself were found (below); the v2.1.0 code is unaffected by both.
-- v2.1.0 has **not** been applied to the shipped components in this pass —
-  `SKILL.md` remains v2.0.0. Apply via plan §4 + §5 when ready.
+- v2.1.0 was **applied** to the shipped components on 2026-12-04 together with
+  the four Part-3 corrective deltas — see Part 4 for the application record
+  and re-verification evidence.
 
 ---
 
@@ -75,3 +76,45 @@ components embedded in the patching plan (§4), via the plan's own runbook (§5)
 The audit's findings are real and the v2.1.0 patch is sound and now
 executed end-to-end with the evidence above. Remaining gap: the browser
 matrix (needs a real browser) — unchanged from the plan's own ledger.
+
+---
+
+## Part 4 — Application record (2026-12-04, second pass)
+
+v2.1.0 from plan §4 was applied to the shipped components (SKILL.md,
+references/, assets/player-template.html, scripts/build_player.py,
+scripts/verify.py, evals/evals.json, plus the new scripts/fetch_inventory.py)
+via exact-fenced extraction, together with the four Part-3 corrective deltas:
+
+1. **#24 scoped (issue 1).** `"{{" not in page` was false-red on a legitimate
+   filename containing `{{`. Check #24 now matches the builder's own token
+   names (`TITLE|COUNT|ROWS|CONFIG|SCRIPT_SRC|FOOTER|DATE`) **outside the
+   baked rows** (`<li class="item">…</li>` stripped first), where only the
+   builder writes. The `placeholder-filename` regression now passes #24 **and**
+   #25 (verified below); an unfilled `{{ROWS}}` still trips it because it sits
+   outside row markup.
+2. **trees-prefix expectation amended (issue 2).** `evals/evals.json` now
+   pins the fixture size (4,096 bytes) and documents that sub-1-KB media
+   fixtures fail #27 by design until resolved via the sidecar.
+3. **`{{DATE}}` token added (issue 3).** The template sub-line now carries
+   `baked {{DATE}}`, so the builder's `{{DATE}}` substitution is no longer a
+   no-op and the baked date stays visible even with a custom `--footer`.
+4. **`{{` guard extended to `--date` (issue 4).** The builder rejects a
+   `--date`-supplied placeholder marker exactly like `--title`/`--footer`.
+
+Minor consistency fix: SKILL.md's tree comment corrected to the actual
+219-line template.
+
+**Re-verification of the applied files (executed):** live Runbook A on the real
+`jeremiahwongyip/misc` `peace/relax4` folder — fetch 38 files / 433,150,969 B /
+4 duplicate-SHA pairs / 0 LFS suspects, build exit 0 with resolved sidecar,
+verify **30/30 ALL PASS**; plus a 33/33 fixture runbook: deterministic rebuild
+(identical SHA-256), error/empty guards (exit 2), LFS tri-state (exit 3 / 0,
+#27 gate, sidecar-vs-raw false-red proof), live network probes on the reachable
+raw host (real bytes → `False`; 404 → `None`), 6/6 mutations each failing its
+named check (including a new unfilled-token → #24 case), trees-prefix with
+`--path`, control-char and placeholder filename regressions, `--allow-empty`
+gating, the extended `--date`/`--title` guards, and JS↔Python sort parity on 62
+names (Node 24). Still deferred: the browser matrix (no browser in this
+environment) — the same three new rows the plan calls out remain unproven
+statically.

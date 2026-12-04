@@ -3,6 +3,8 @@
 ## Contents
 - Endpoints and limits
 - Raw-host headers and why playback works
+- Range requests and the bounded probe
+- Resolved inventory contract
 - Codec support matrix
 - Autoplay and MediaError
 - Pre-flight commands
@@ -12,8 +14,10 @@
 
 | Purpose | URL template | Notes |
 |---|---|---|
-| List folder | `https://api.github.com/repos/{o}/{r}/contents/{p}?ref={b}` | Max 1,000 entries per directory |
-| Large folder | `https://api.github.com/repos/{o}/{r}/git/trees/{b}?recursive=1` | Check `truncated`; fetch subtrees if set |
+| List folder | `https://api.github.com/repos/{o}/{r}/contents/{p}?ref={b}` | Max 1,000 entries; **returns an object on error** |
+| Resolve ref | `https://api.github.com/repos/{o}/{r}/commits/{b}` | `commit.tree.sha` → root tree |
+| Folder tree | `https://api.github.com/repos/{o}/{r}/git/trees/{sha}` | Non-recursive walk avoids `truncated` entirely |
+| Large folder | `https://api.github.com/repos/{o}/{r}/git/trees/{b}?recursive=1` | Whole repo; check `truncated`; filter prefix **and** direct children |
 | Media stream | `https://raw.githubusercontent.com/{o}/{r}/{b}/{p}/{f}` | Correct for non-LFS files |
 | LFS media | `https://media.githubusercontent.com/media/{o}/{r}/{b}/{p}/{f}` | Required when the blob is a pointer |
 | Web page | `https://github.com/{o}/{r}/blob/{b}/{p}/{f}` | Human-facing link only |
@@ -32,11 +36,38 @@ x-content-type-options: nosniff
 
 - Top-level navigation to these URLs downloads. A links-only page cannot meet P1.
 - `<video>`/`<audio>` sniff the container and ignore `Content-Disposition`.
-- `nosniff` request-blocking applies **only** to script-like and `style` destinations
-  (Fetch: "Should response to request be blocked due to nosniff?"). Media is not blocked.
+- `nosniff` request-blocking applies **only** to script-like and `style` destinations. Media is not blocked.
 - `application/octet-stream` is not CORB-protected; ORB intentionally allows audio/video by
   sniffing. Do not add a MIME-fixing proxy.
 - `Accept-Ranges: bytes` is what makes seeking work.
+
+## Range requests and the bounded probe
+
+`Range: bytes=0-1023` is a *request*, not a guarantee. A host, proxy or service worker that
+ignores it replies `200` with the full body — `r.arrayBuffer()` then buffers the entire file
+(the largest relax4 clip is 87.9 MB). The template therefore:
+
+1. `206` → `arrayBuffer()` (already bounded);
+2. otherwise, if `body.getReader` exists → read **one** chunk, `cancel()`, use it;
+3. otherwise → throw `host ignored Range; refusing a full download`.
+
+Python side: `probe_lfs` sends `Range: bytes=0-127` and reads at most 128 bytes.
+
+## Resolved inventory contract
+
+`build_player.py` writes `{out}.inventory.json`:
+
+```json
+{"schema": "github-folder-playlist/resolved-v1", "generated": "YYYY-MM-DD",
+ "repo": "o/r", "ref": "main", "path": "p", "enumeration": "contents|trees",
+ "cfg": {"raw": "...", "media": "...", "blob": "...", "folder": "...", "api": "..."},
+ "skipped": [], "files": [{"name": "...", "size": 0, "sha": "...",
+                           "media": true, "lfs": true, "url": "https://..."}]}
+```
+
+`lfs` is tri-state: `true` pointer, `false` real bytes, `null` **probe failed**. Verify against
+this file: it is the only artifact that knows which host each row must use. A raw inventory
+has no `lfs` key, so LFS builds false-red and mis-resolved builds false-green against it.
 
 ## Codec support matrix
 
@@ -48,14 +79,14 @@ x-content-type-options: nosniff
 | `hev1`/`hvc1` HEVC | 107+ where hardware decodes | Hardware-dependent | 134+ where hardware decodes | Yes | Hardware-gated, not licence-blocked |
 
 Treat every non-H.264 row as device-dependent. Always ship the code-4 path and Download link.
+Filename prefixes (`av`, `gv`, `1080`) are **hints, not evidence** — only `ffprobe` settles it.
 
 ## Autoplay and MediaError
 
 Autoplay with sound is allowed after user interaction with the domain (click, tap, key).
 Muted autoplay is always allowed. Calling `play()` synchronously inside a delegated `click`
 handler satisfies the requirement; `await`, `setTimeout` or a promise chain before `play()`
-breaks it. (iOS additionally suppresses autoplay in Low Power Mode — a Safari behaviour, not
-a Chrome one.)
+breaks it. (iOS additionally suppresses autoplay in Low Power Mode.)
 
 | `video.error.code` | Meaning | Message |
 |---|---|---|
@@ -70,9 +101,18 @@ a Chrome one.)
 ## Pre-flight commands
 
 ```bash
+# headers
 curl -sI "{raw_url}" | grep -iE 'content-type|content-disposition|accept-ranges|x-content-type-options'
+# codec truth — run one per filename family, not just the first file
 ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height \
   -of default=nw=1 "{raw_url}"
+# LFS pointer check (first bytes of a suspect <1 KB file)
+curl -s -r 0-127 "{raw_url}" | head -c 60
+# full chain
+python scripts/fetch_inventory.py --repo {o}/{r} --ref {b} --path {p} --out inventory.json
+python scripts/build_player.py inventory.json --repo {o}/{r} --ref {b} --path {p} \
+  --template assets/player-template.html --out player.html --lfs-check
+python scripts/verify.py player.html player.html.inventory.json
 ```
 
 Slow start with a valid codec usually means the `moov` atom is at the end; the owner can
@@ -85,7 +125,10 @@ remux once: `ffmpeg -i in.mp4 -c copy -movflags +faststart out.mp4`.
 | Chrome/Edge/Firefox: left-click a media row | Plays immediately with sound; status "Playing: …" |
 | Seek mid-file | Works, no console errors |
 | Rapid-click three rows | Last click wins; no unhandled rejections |
-| Test playback button | Names the container: `mp4` / `webm` / `audio` / `lfs` / `html` / `unknown` |
+| Test playback button | Probes the **selected** row (else first visible); names it and the container: `mp4`/`webm`/`audio`/`lfs`/`html`/`unknown` |
+| Probe on a host that ignores Range | One chunk read then cancelled, or a named refusal — never a full-file download |
+| **Order after Sync** | Identical to the baked order (`av2` before `av10`); badges identical (P8) |
+| **Sync with an unreachable raw host** | "LFS unverified: …" warning, rows tagged `LFS?`, baked list otherwise intact |
 | Safari macOS + iOS | Plays H.264; AV1 only on recent hardware; otherwise code-4 message + Download |
 | iOS inline | Player stays inline (`playsinline`), no forced fullscreen |
 | `file://` vs `https://` | Identical behaviour; Sync and probe work from `file://` |
