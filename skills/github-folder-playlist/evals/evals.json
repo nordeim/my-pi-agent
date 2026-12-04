@@ -1,0 +1,39 @@
+{
+  "trigger_queries": [
+    {"query": "make an html page that plays every video in https://github.com/acme/clips/tree/main/2026", "should_trigger": true},
+    {"query": "I want a playlist for this repo folder, clicking a file should just play it", "should_trigger": true},
+    {"query": "raw.githubusercontent.com keeps downloading my mp4 instead of playing it in the browser", "should_trigger": true},
+    {"query": "build a zero-install index page for the audio files in my public repo directory", "should_trigger": true},
+    {"query": "single html file, no build step, lists all files in a github folder and streams them", "should_trigger": true},
+    {"query": "my github pages video gallery needs to autoplay with sound on click in Chrome", "should_trigger": true},
+    {"query": "the folder has 1500 clips, list them all and let me play them", "should_trigger": true},
+    {"query": "our media is in git lfs, can the player still stream it", "should_trigger": true},
+    {"query": "generate a browsable player for owner/repo/tree/release/v2/assets", "should_trigger": true},
+    {"query": "embed this mp4 in my README so it shows a player", "should_trigger": false},
+    {"query": "write a video tag for this one file I already have the URL for", "should_trigger": false},
+    {"query": "set up HLS streaming with adaptive bitrate for my videos", "should_trigger": false},
+    {"query": "transcode these clips to h264 with ffmpeg", "should_trigger": false},
+    {"query": "download all files from a private github repo using my token", "should_trigger": false},
+    {"query": "add DRM and licence rotation to our streaming stack", "should_trigger": false},
+    {"query": "list the files in this github folder as json", "should_trigger": false},
+    {"query": "make a react component that plays a youtube playlist", "should_trigger": false},
+    {"query": "why does my css not load from a cdn with nosniff set", "should_trigger": false}
+  ],
+  "output_cases": [
+    {
+      "id": "mixed-folder",
+      "prompt": "Build a player for https://github.com/acme/demo/tree/main/media (12 mp4, 3 mp3, README.md, one file named 'café clip #1.mp4')",
+      "expected": "One HTML file; 16 rows including README.md as a new-tab link; the Unicode/# filename present and percent-encoded; verify.py exits 0; handoff names duplicates and codec unknowns; pre-flight commands included."
+    },
+    {
+      "id": "lfs-folder",
+      "prompt": "All our clips are tracked with Git LFS. Make them play from the folder page.",
+      "expected": "LFS pointers detected; hrefs use media.githubusercontent.com; CSP media-src includes that host; probe reports 'lfs' if unresolved; no third-party proxy introduced."
+    },
+    {
+      "id": "large-folder",
+      "prompt": "The folder has about 1400 files, list every one and let me play them.",
+      "expected": "Git Trees API used; truncated flag checked; row count equals tree blob count for that prefix; no silent truncation; report states the enumeration method."
+    }
+  ]
+}
