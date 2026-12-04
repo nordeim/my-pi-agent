@@ -4,10 +4,10 @@ description: Builds one self-contained HTML file that lists every file in a publ
 license: MIT
 compatibility: Requires outbound HTTPS to api.github.com, raw.githubusercontent.com and media.githubusercontent.com. Bundled scripts need Python 3.8+ (standard library only).
 metadata:
-  version: "2.1.0"
+  version: "2.1.1"
   author: "OpenClaw skill collection"
   tags: "github, html, video, audio, streaming, autoplay, playlist, csp, zero-dependency"
-  last-verified: "2026-12-04"
+  last-verified: "2026-12-05"
   supersedes: "github-folder-media-player"
 ---
 
@@ -23,7 +23,9 @@ github-folder-playlist/
 ├── scripts/
 │   ├── fetch_inventory.py        # API → inventory.json, Trees fallback, shape-validated
 │   ├── build_player.py           # inventory → player.html + resolved sidecar, CSP hash
-│   └── verify.py                 # 30 static checks, exit-coded
+│   ├── verify.py                 # 30 static checks, exit-coded
+│   └── fixtures/
+│       └── run_lfs_regression.py # offline LFS tri-state regression (local stand-in host)
 └── evals/evals.json              # triggers, output cases, mutations, regressions
 ```
 
@@ -133,14 +135,16 @@ python scripts/build_player.py inventory.json --repo {owner}/{repo} --ref {ref} 
 ```
 
 It normalises and **validates** Contents/Trees input, rejects error objects and empty
-results, refuses truncated trees, validates names, probes LFS (`0 < size < 1024`, tri-state),
-sorts naturally, percent-encodes every segment, escapes all markup, and emits a CSP hash.
+results, refuses truncated trees, validates names, probes LFS (`0 < size < 1024`,
+tri-state — an unprobed suspect is `lfs: null`, never `false`), sorts naturally,
+percent-encodes every segment, escapes all markup, and emits a CSP hash.
 
 Outputs: the page **and a resolved sidecar** `player.html.inventory.json`
 (`schema: github-folder-playlist/resolved-v1`) carrying per-file `media`, `lfs` and final `url`.
 Report: `files`, `media`, `lfs`, `lfs_files`, `lfs_probe_failed`, `bytes`, `skipped`,
 `duplicates`, `enumeration`, `generated`, `script_sha256`.
-Exit codes: **0** ok · **2** bad/empty/truncated inventory · **3** unresolved LFS probes.
+Exit codes: **0** ok · **2** bad/empty/truncated inventory · **3** unresolved LFS state
+(unprobed suspects or failed probes).
 
 Useful flags: `--title`, `--date YYYY-MM-DD` (byte-identical rebuilds), `--footer HTML`,
 `--inventory-out`, `--allow-empty`, `--allow-unknown-lfs`, `--allow-truncated`.
@@ -165,7 +169,8 @@ matches the builder). 30 static checks; fix and re-run until `ALL PASS`.
 Then run the mutation cases in `evals/evals.json` against your build (each must fail its
 named check), execute the browser matrix in `references/platform-facts.md`, or hand it to
 the user and label every unrun row. Report executed and deferred checks separately — never
-present an unrun test as passed.
+present an unrun test as passed. For the LFS tri-state offline, run
+`scripts/fixtures/run_lfs_regression.py` (no egress; see `references/platform-facts.md`).
 
 ### Phase 6 — Deliver (~5%)
 
@@ -212,7 +217,8 @@ time**; **call `arrayBuffer()` on a probe response without checking for `206`**.
 - `references/troubleshooting.md` — pitfalls, decision trees, related skills. Load when a symptom appears or scope is ambiguous.
 - `assets/player-template.html` — reference implementation. Edit and rebuild; do not inline by hand.
 - `scripts/fetch_inventory.py`, `scripts/build_player.py`, `scripts/verify.py` — run, do not read into context.
-- `evals/evals.json` — trigger, output, mutation and regression cases.
+- `scripts/fixtures/run_lfs_regression.py` — offline LFS regression: L1–L12 exit-code matrix, run when touching LFS logic.
+- `evals/evals.json` — trigger, output, mutation and regression cases; `must_fail` means the named check is *included* in the failure set.
 
 **Lockstep pairs** (change one, change the other, then rebuild): template `row()` ↔ builder
 row emission; template `nk()`/`cmp()` ↔ builder `natkey()`; template `safe()` ↔

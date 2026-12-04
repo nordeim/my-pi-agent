@@ -2,12 +2,12 @@
 
 Every spec-compliant skill is indexed above, including several that overlap heavily or have been superseded. They are flagged here so you pick deliberately rather than by accident.
 
-### Obsolete — superseded, kept only as archive
+### Obsolete — superseded (removed; git history retains them)
 
 | Skill | Note |
 |-------|------|
 | `pdf-old-20260806` | Legacy snapshot of the `pdf` toolkit (the same four production lines), archived under a dated name. Use `pdf`. |
-| `github-folder-media-player` | Superseded by `github-folder-playlist` v2.1.0 (its frontmatter declares `supersedes: github-folder-media-player`). v1.0 is a single-file prompt-only version of the same player/playlist job; v2.1.0 ships the tested `fetch_inventory.py`/`build_player.py`/`verify.py` pipeline (30-check harness, resolved-LFS sidecar). Use `github-folder-playlist`. |
+| `github-folder-media-player` | **Removed from the library** (deleted 2026-12-04; git history retains it). Was superseded by `github-folder-playlist` v2.1.0+ (whose frontmatter declares `supersedes: github-folder-media-player`): v1.0 was a single-file prompt-only version of the same player/playlist job; v2.1.x ships the tested `fetch_inventory.py`/`build_player.py`/`verify.py` pipeline (30-check harness, resolved-LFS sidecar, offline LFS regression fixture). Use `github-folder-playlist`. |
 
 ### Direct near-duplicates — overlapping scope
 

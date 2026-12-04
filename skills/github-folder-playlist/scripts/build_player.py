@@ -10,7 +10,8 @@ Usage:
 inventory.json = raw Contents API array, or a Git Trees API object ({"tree": [...]}).
 Also writes a resolved sidecar ({out}.inventory.json); run verify.py against that file.
 Prints a JSON build report. Never writes credentials anywhere.
-Exit 0 = ok | 2 = bad, empty or truncated inventory | 3 = unresolved LFS probes.
+Exit 0 = ok | 2 = bad, empty or truncated inventory | 3 = unresolved LFS state
+(unprobed suspects or failed probes; an unprobed suspect is lfs:null, never a guess).
 """
 import argparse, base64, hashlib, html, json, re, sys
 from datetime import datetime, timezone
@@ -116,11 +117,13 @@ def main():
     for e in entries:
         if not safe_name(e["name"]):
             skipped.append(str(e["name"])); continue
-        e["media"] = bool(MEDIA.search(e["name"])); e["lfs"] = False
-        if a.lfs_check and e["media"] and 0 < e["size"] < 1024:
+        e["media"] = bool(MEDIA.search(e["name"]))
+        suspect = e["media"] and 0 < (e["size"] or 0) < 1024
+        e["lfs"] = None if suspect else False   # unprobed suspect = unknown, not "real"
+        if a.lfs_check and suspect:
             e["lfs"] = probe_lfs(cfg["raw"] + quote(e["name"], safe=JSSAFE))
-            if e["lfs"] is None:
-                unknown.append(e["name"])
+        if e["lfs"] is None:
+            unknown.append(e["name"])
         files.append(e)
     if not files and not a.allow_empty:
         print("ERROR: 0 usable files; refusing an empty player (--allow-empty)", file=sys.stderr)

@@ -8,6 +8,7 @@
 - Codec support matrix
 - Autoplay and MediaError
 - Pre-flight commands
+- Synthetic LFS regression (offline, no egress)
 - Browser test matrix
 
 ## Endpoints and limits
@@ -117,6 +118,38 @@ python scripts/verify.py player.html player.html.inventory.json
 
 Slow start with a valid codec usually means the `moov` atom is at the end; the owner can
 remux once: `ffmpeg -i in.mp4 -c copy -movflags +faststart out.mp4`.
+
+Recon note (G4): `fetch_inventory.py` reports `numbering_gaps` as the **union** of clip
+numbers across all filename families/resolutions in the folder (relax5's union 1…31 is
+correct but per-family gaps can hide inside it). Treat it as a hint; when families
+matter, re-check gaps per prefix (`1080.av*`, `720.gv*`, …).
+
+## Synthetic LFS regression (offline, no egress)
+
+relax4/relax5 contained zero sub-1 KB media, so the LFS branch was never exercised on
+real data. This fixture exercises it deterministically with a local stand-in host.
+
+```bash
+python scripts/fixtures/run_lfs_regression.py --skill-dir . --json lfs_report.json
+python scripts/fixtures/run_lfs_regression.py --skill-dir . --slow   # adds the 12 s timeout case
+```
+
+Only the transport is substituted; `probe_lfs`, `main()`, the sidecar and `verify.py`
+all run unmodified, and the shim refuses any non-fixture URL. Exit 0 = all cases as
+specified; a `KNOWN-GAP` line is an expected deviation with a tracked finding.
+
+| Case | Build exit | Verify (sidecar) | Proves |
+|---|---|---|---|
+| L1 resolved | 0 | 0 | pointer -> media host, tag LFS |
+| L2 404 / L3 reset | 3 | 1 (#27) | tri-state null, never a guess |
+| L4 override | 0 | 1 (#27) | override cannot silence the verifier |
+| L5 small real media | 0 | 0 | gate is not a size heuristic |
+| L6 no --lfs-check | 3 | 1 (#27) | unprobed suspect = unknown (F15), exit 3 |
+| L8 Range ignored | 0 | 0 | Python read bounded to 128 B |
+| L9 1023/1024 | 0 | 0 | gate boundary exact |
+| L11 error object | 2 | — | shape guard |
+
+Still deferred: the browser `head()` bounded read and real GitHub LFS behaviour.
 
 ## Browser test matrix
 

@@ -14,8 +14,8 @@
 | Loads but silent | `play()` called after an `await` | Call it synchronously in the handler |
 | Black player, code 4 | Unsupported codec on this device | Named message + Download; run the probe to confirm the container |
 | "Video" is ~130 bytes of text | Git LFS pointer | Rebuild with `--lfs-check`; media host URL |
+| **Builder exits 3, `lfs_probe_failed` non-empty** | Raw host unreachable (probe failed), or LFS suspects left unprobed because `--lfs-check` was omitted — both are an unknown LFS state, and `false` is reserved for probed real bytes | Rebuild with `--lfs-check` and working egress, or disclose and pass `--allow-unknown-lfs`; never ship a silent guess |
 | **LFS build fails verify #03/#25** | Verified against the **raw** inventory, which has no `lfs` key | Verify against `player.html.inventory.json` (resolved sidecar) |
-| **Builder exits 3, `lfs_probe_failed` non-empty** | Raw host unreachable; LFS state unknown | Restore egress and rebuild, or disclose and pass `--allow-unknown-lfs`; never ship a silent guess |
 | **`ALL PASS` on an empty page** | API error object saved as inventory; set checks were vacuous | `fetch_inventory.py` validates shape; builder refuses 0 files; verify #30 |
 | **Row count wrong with a Trees inventory** | Verifier counted every blob in the repo | Pass `--path`; 2.1.0 filters prefix + direct children in both scripts |
 | **List reorders after Sync** | API returns lexicographic order; only the builder sorted | JS `nk()`/`cmp()` + `res.ok.sort(...)`; verify #26 |

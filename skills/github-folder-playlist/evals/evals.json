@@ -65,6 +65,35 @@
     {"id": "empty-inventory", "input": "[]", "expected": "builder exit 2; with --allow-empty the page verifies only with --allow-empty (#30)"},
     {"id": "trees-prefix", "input": "Trees object containing media/a.mp4 (4,096 bytes), media/sub/b.mp4, other/c.mp4", "expected": "one row (media/a.mp4); verify --path media exits 0 — fixture media sizes must be >= 1 KB, else a.mp4 is an LFS suspect and raw-inventory verification fails #27 by design until resolved via the sidecar; without --path the count differs and #02 fails"},
     {"id": "control-char-name", "input": "a file whose name contains \\u0001", "expected": "skipped by builder AND excluded by verify (identical safe_name); named in the handoff"},
-    {"id": "placeholder-filename", "input": "a file literally named {{SCRIPT_SRC}}.mp4", "expected": "row text and href intact; ROWS substituted last; #24 and #25 pass"}
-  ]
+    {"id": "placeholder-filename", "input": "a file literally named {{SCRIPT_SRC}}.mp4", "expected": "row text and href intact; ROWS substituted last; #24 and #25 pass"},
+    {"id": "lfs-pointer-resolved",
+     "input": "fixtures: 132-byte pointer (1080.av1.mp4) + 4096-byte real mp4 (1080.av2.mp4), local 206 host",
+     "expected": "build --lfs-check exit 0; sidecar lfs:true + media-host url for the pointer, lfs:false + raw url for the real file; row tagged LFS only on the pointer; verify vs sidecar 30/30; verify vs raw inventory exit 1 (#03,#27)"},
+    {"id": "lfs-probe-404",
+     "input": "pointer file whose raw URL returns 404",
+     "expected": "probe_lfs -> null; build exit 3; lfs_probe_failed names the file; row tagged LFS?; verify #27 fails"},
+    {"id": "lfs-probe-reset",
+     "input": "pointer file whose raw connection is reset before response",
+     "expected": "identical to lfs-probe-404 (exception path -> null, never a guess)"},
+    {"id": "lfs-unknown-override-does-not-green-verify",
+     "input": "404 pointer built with --lfs-check --allow-unknown-lfs",
+     "expected": "build exit 0 (disclosed override) BUT verify vs sidecar still exit 1 on #27 — the override never silences the verifier"},
+    {"id": "lfs-small-real-media",
+     "input": "512-byte real ftyp file (below the 1 KB gate, not a pointer)",
+     "expected": "probed -> lfs:false; raw-host url; NO LFS tag; verify 30/30 — proves the gate is not a size heuristic"},
+    {"id": "lfs-range-ignored-bounded-python",
+     "input": "pointer served as 200 with a 2 MiB body, Range ignored",
+     "expected": "probe_lfs still returns true in <3 s; read(128) bounds the transfer regardless of status"},
+    {"id": "lfs-gate-boundary",
+     "input": "real media stubs of exactly 1023 and 1024 bytes",
+     "expected": "1023 probed, 1024 skipped; both lfs:false with raw urls; verify 30/30"},
+    {"id": "lfs-unprobed-suspect",
+     "input": "pointer-only folder built WITHOUT --lfs-check",
+     "expected": "MUST exit 3, tag LFS?, sidecar lfs:null, verify #27 fails (F15: an unprobed suspect is unknown, never 'real bytes'); --allow-unknown-lfs is the disclosed override"}
+  ],
+  "conventions": {
+    "must_fail_semantics": "inclusion, not exactness — the named check must be among the failed checks; a mutation may additionally trip others (e.g. drop-sync-sort trips #11 AND #26; any script edit also breaks the #11 CSP hash)",
+    "regression_runner": "scripts/fixtures/run_lfs_regression.py executes the lfs-* cases end-to-end against a local stand-in host (see references/platform-facts.md)",
+    "fixture_note": "fixture inventory sizes are the logical git blob sizes; the 'full' server mode pads the wire body past 1 KB only to prove the bounded read"
+  }
 }
