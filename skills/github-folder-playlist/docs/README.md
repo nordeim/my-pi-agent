@@ -9,6 +9,9 @@ loads them):
 - `v2.1_suggested_patching_plan.md` — the F15/LFS-fixture plan (applied in 2.1.1)
 - `v2.1_test_execution_1.md`, `v2.1_test_execution_2.md` — the two relax5 execution runs
 - `v2.1_test_execution_comparison.md` — comparative verdict of the two runs
+- `v2.1.1_test_execution_1.md`, `v2.1.1_test_execution_2.md` — the relax4/relax3 independent runs against v2.1.1 (both hand-inlined the pipeline; both delivered a transcription-broken `safe()`, and run 1 hand-miscomputed the count badge)
+- `v2.1.1_suggested_patching_plan.md` — the plan validated and applied in 2.2.0 (its check-08 regex replacement was rejected by execution: the shipped regex never reproduced the reported false positive, and the proposed replacement misses the `sink-compound` mutation)
+- `v2.2.0_patching_plan_validation_report.md` — executed validation record of the v2.1.1 plan
 
 Superseded material (the 78 KB v2.0 patching plan, alternate-model transcript, session
 logs, sample artifact) was moved out of the installable tree to

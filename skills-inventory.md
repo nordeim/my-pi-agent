@@ -3762,11 +3762,11 @@
 - **Path**: `skills/github-folder-playlist`
 - **SKILL.md**: [`skills/github-folder-playlist/SKILL.md`](/skills/github-folder-playlist/SKILL.md)
 - **Title**: GitHub Folder Playlist
-- **Files**: 18
+- **Files**: 23
 - **Structure**: assets, references, scripts
 - **License**: MIT
 - **Author**: OpenClaw skill collection
-- **Version**: 2.1.1
+- **Version**: 2.2.0
 
 > Builds one self-contained HTML file that lists every file in a public GitHub repository folder as clickable links and streams the selected video or audio in-page on click with sound in Chrome and compatible browsers. Use when the user gives a github.com folder URL (owner/repo/tree/ref/path) and asks for a player, playlist, gallery or index page that plays the folder's media without downloads, or reports that raw.githubusercontent.com downloads instead of playing. Covers GitHub API enumeration, Git LFS pointers, large folders, raw-host MIME and Content-Disposition quirks, autoplay policy, codec compatibility, CSP hardening and verification. Not for private repos, HLS/DASH, transcoding or Markdown embedding.
 

@@ -4,7 +4,7 @@ description: Builds one self-contained HTML file that lists every file in a publ
 license: MIT
 compatibility: Requires outbound HTTPS to api.github.com, raw.githubusercontent.com and media.githubusercontent.com. Bundled scripts need Python 3.8+ (standard library only).
 metadata:
-  version: "2.1.1"
+  version: "2.2.0"
   author: "OpenClaw skill collection"
   tags: "github, html, video, audio, streaming, autoplay, playlist, csp, zero-dependency"
   last-verified: "2026-12-05"
@@ -19,7 +19,9 @@ github-folder-playlist/
 ├── references/
 │   ├── platform-facts.md         # endpoints, headers, codec matrix, autoplay, matrix
 │   └── troubleshooting.md        # pitfalls, decision trees, anti-patterns, related skills
-├── assets/player-template.html   # reference implementation (219 lines)
+├── assets/
+│   ├── player-template.html   # reference implementation (219 lines)
+│   └── build-playlist.yml     # GitHub Actions template: inventory.json → built, verified page
 ├── scripts/
 │   ├── fetch_inventory.py        # API → inventory.json, Trees fallback, shape-validated
 │   ├── build_player.py           # inventory → player.html + resolved sidecar, CSP hash
@@ -166,17 +168,46 @@ key, so a correct LFS build would false-red and a broken one could false-green. 
 Contents/Trees input is still accepted (`--path` required for Trees, so the folder filter
 matches the builder). 30 static checks; fix and re-run until `ALL PASS`.
 
-Then run the mutation cases in `evals/evals.json` against your build (each must fail its
-named check), execute the browser matrix in `references/platform-facts.md`, or hand it to
-the user and label every unrun row. Report executed and deferred checks separately — never
-present an unrun test as passed. For the LFS tri-state offline, run
-`scripts/fixtures/run_lfs_regression.py` (no egress; see `references/platform-facts.md`).
+`--allow-sinks` is the one disclosed override for check 08: the exit code becomes 0, but
+the summary must still name 08 as `OVERRIDDEN` — never a clean ALL PASS. Use it only when
+you have manually audited the inline script; every other check still gates.
+
+Then run the mutation cases below against your build (each must fail its named check),
+execute the browser matrix in `references/platform-facts.md`, or hand it to the user and
+label every unrun row. The seven mutation edits, so no extra file fetch is needed:
+
+| # | Mutation | Must fail check |
+|---|---|---|
+| 1 | change one `data-name` attribute | 25 name matches href |
+| 2 | inject `document.body.innerHTML=''` | 08 no HTML-injection sinks |
+| 3 | inject `document.body.innerHTML+=''` | 08 (compound assigns are covered) |
+| 4 | append any statement to the inline script without rebuilding | 11 CSP hash matches |
+| 5 | remove `playsinline` from the video element | 19 playsinline on video |
+| 6 | remove `res.ok.sort(...)` from the sync handler | 26 sync applies natural sort |
+| 7 | in `safe()`, replace the backslash guard `indexOf('\\')` with `indexOf('')` | 15 sync validates name + type |
+
+Browser-matrix handoff template (condensed — full matrix in `references/platform-facts.md`):
+
+```
+Browser matrix: [ ] Chrome/Edge desktop  [ ] Firefox desktop  [ ] Safari macOS
+               [ ] Safari iOS  [ ] Chrome Android — every unchecked row is
+reported as: "Deferred: <reason>", never as passed.
+```
+
+Report executed and deferred checks separately — never present an unrun test as passed.
+For the LFS tri-state offline, run `scripts/fixtures/run_lfs_regression.py` (no egress;
+see `references/platform-facts.md`).
 
 ### Phase 6 — Deliver (~5%)
 
 Save as `{folder}-player.html`; "save, double-click, click a file". Optional hosting: commit
 as `index.html` and enable GitHub Pages. Maintenance: press Sync, or rebuild from a fresh
-`inventory.json`.
+`inventory.json`. **Never hand-assemble the page or hand-copy the template script** — both
+v2.1.1 independent runs that hand-inlined it shipped a broken `safe()` (missing backslash
+guard → Sync rejects every file) and one hand-computed count badge (284.5 vs 413.1 MB).
+If your environment cannot run Python, use the CI route instead: commit `inventory.json`
+to the media repo and adapt `assets/build-playlist.yml` — the Action builds, verifies and
+commits the page with the same pinned scripts.
 
 ## 5. Output contract
 
@@ -187,7 +218,9 @@ Every deliverable contains these sections in order:
 3. Decision rationale — hierarchy and any deviation from D1–D8
 4. The complete HTML file — one code block, ready to save
 5. Verification evidence — checks executed vs deferred
-6. Honest caveats — codec unknowns, Safari hardware, JS-off behaviour, skipped names
+6. Honest caveats — codec unknowns, Safari hardware, JS-off behaviour, skipped names, and
+   the Sync button's cost: one click spends **1 of the 60/hour unauthenticated API
+   requests** (per IP) and may fail while rate-limited — the baked list survives, retry later
 7. Pre-flight commands — exact `curl`/`ffprobe` the user can run
 
 Omitting 5, 6 or 7 is a quality regression.
@@ -216,13 +249,18 @@ time**; **call `arrayBuffer()` on a probe response without checking for `206`**.
 - `references/platform-facts.md` — endpoints, headers, codec matrix, autoplay, browser matrix. Load when justifying a constraint or resolving a playback failure.
 - `references/troubleshooting.md` — pitfalls, decision trees, related skills. Load when a symptom appears or scope is ambiguous.
 - `assets/player-template.html` — reference implementation. Edit and rebuild; do not inline by hand.
+- `assets/build-playlist.yml` — GitHub Actions template: drop `inventory.json` into a repo,
+  the Action builds + verifies + commits the page with the pinned scripts (no local Python needed).
 - `scripts/fetch_inventory.py`, `scripts/build_player.py`, `scripts/verify.py` — run, do not read into context.
 - `scripts/fixtures/run_lfs_regression.py` — offline LFS regression: L1–L12 exit-code matrix, run when touching LFS logic.
-- `evals/evals.json` — trigger, output, mutation and regression cases; `must_fail` means the named check is *included* in the failure set.
+- `evals/evals.json` — trigger, output, mutation and regression cases; `must_fail` means the named check is *included* in the failure set. The seven mutation edits are inlined in Phase 5; the file adds trigger/output/regression detail.
 
 **Lockstep pairs** (change one, change the other, then rebuild): template `row()` ↔ builder
 row emission; template `nk()`/`cmp()` ↔ builder `natkey()`; template `safe()` ↔
 `build_player.safe_name()` ↔ `verify.safe_name()`; template structure ↔ `verify.py` slices.
+The `safe()` lockstep extends to check 15: the verifier asserts both `safe()` guards
+(`indexOf('/')<0` and `indexOf('\\')<0`) are present, so a transcription defect in the
+template script cannot pass verification.
 
 Review when: GitHub changes raw-host headers or the Contents schema; browsers change autoplay
 or codec support; the LFS pointer format changes. Semver: **patch = wording and bug fixes**,

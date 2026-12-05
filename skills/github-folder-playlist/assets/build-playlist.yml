@@ -1,0 +1,78 @@
+# build-playlist.yml — GitHub Actions template for github-folder-playlist (v2.2.0)
+#
+# What it does: rebuilds the self-contained playlist page from the pinned skill
+# scripts, runs the 30-check verifier (must print ALL PASS), and commits the page
+# back to main — so a user can keep a folder player fresh by dropping
+# inventory.json into a repo instead of hand-assembling HTML (the v2.1.1
+# independent test runs showed hand-assembly introduces transcription defects).
+#
+# To use in YOUR media repo:
+#   1. Copy this file to .github/workflows/build-playlist.yml.
+#   2. Generate and commit inventory.json once (from any machine with egress):
+#        python fetch_inventory.py --repo OWNER/REPO --ref main --path MEDIA --out inventory.json
+#   3. Adjust the env block below (FOLDER at minimum).
+#   4. Optional hosting: rename PAGE to index.html and enable GitHub Pages.
+#
+# Notes:
+# - SKILL_REF pins where the builder/verifier/template come from. Pin a commit
+#   SHA of nordeim/my-pi-agent for byte-reproducible builds; "main" tracks the
+#   newest audited skill instead.
+# - FETCH_INVENTORY: "true" re-enumerates before each build (one API request of
+#   the GITHUB_TOKEN budget — per-repo, far above the anonymous 60/hour/IP);
+#   "false" builds from the committed inventory.json only.
+
+name: build folder playlist
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FOLDER: media             # the repo folder to list ("" = repository root)
+  PAGE: index.html          # committed output page (+ PAGE.inventory.json sidecar)
+  SKILL_REF: main           # tag / commit SHA / branch of nordeim/my-pi-agent
+  FETCH_INVENTORY: "false"  # "true" = refresh inventory.json from the API each run
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch the pinned skill scripts (standard library only)
+        run: |
+          base="https://raw.githubusercontent.com/nordeim/my-pi-agent/${SKILL_REF}/skills/github-folder-playlist"
+          curl -fsSLo fetch_inventory.py "${base}/scripts/fetch_inventory.py"
+          curl -fsSLo build_player.py    "${base}/scripts/build_player.py"
+          curl -fsSLo verify.py          "${base}/scripts/verify.py"
+          mkdir -p assets
+          curl -fsSLo assets/player-template.html "${base}/assets/player-template.html"
+
+      - name: Re-enumerate the folder (optional)
+        if: env.FETCH_INVENTORY == 'true'
+        run: python fetch_inventory.py --repo "${GITHUB_REPOSITORY}" --ref main --path "${FOLDER}" --out inventory.json
+
+      - name: Build and verify
+        run: |
+          python build_player.py inventory.json \
+            --repo "${GITHUB_REPOSITORY}" --ref main --path "${FOLDER}" \
+            --template assets/player-template.html \
+            --out "${PAGE}" --lfs-check
+          python verify.py "${PAGE}" "${PAGE}.inventory.json"   # exit 0 = ALL PASS
+
+      - name: Commit the built page
+        run: |
+          git config user.name  "playlist-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "${PAGE}" "${PAGE}.inventory.json" inventory.json
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "build: rebuild folder playlist page [skip ci]"
+          git push

@@ -21,6 +21,8 @@
 | **List reorders after Sync** | API returns lexicographic order; only the builder sorted | JS `nk()`/`cmp()` + `res.ok.sort(...)`; verify #26 |
 | **Probe downloads the whole file** | Host ignored `Range`, `arrayBuffer()` buffered everything | Require `206`, else one chunk + `cancel()`; verify #29 |
 | **`innerHTML +=` shipped despite #08** | Old regex matched only direct assignment | Compound-assignment regex; run the mutation evals after any harness edit |
+| **Verify says `OVERRIDDEN: 08 …`** | `--allow-sinks` was used — the only disclosed override for the sink check | The exit code is 0 but 08 failed; manually audit the inline script before shipping, or fix the sink and re-verify |
+| **Sync fails “no usable files” on a hand-built page** | The template's `safe()` was hand-copied and lost the backslash guard (`indexOf('')` instead of `indexOf('\\')`), so `safe()` returns false for EVERY name | Never hand-copy the template script — rebuild from `assets/player-template.html`; verify #15 now asserts both `safe()` guards, so a transcription defect cannot pass |
 | Files missing from the list | >1,000 entries, or UI truncation | `fetch_inventory.py` Trees walk; check `truncated` |
 | Legitimate files missing after Sync | Over-strict filename allow-list | Minimal validation only; report skipped names |
 | Baked list works, Sync breaks | Path segments unencoded, or `encodeURI` used | Encode every segment; `encodeURIComponent` for names |
@@ -79,7 +81,9 @@ Default is the raw host — no third party. If a folder must be served with corr
 the **owner** can commit the player as `index.html` and enable GitHub Pages (same-origin), or
 publish the media to a CDN they control. Public mirrors such as jsDelivr exist but route
 media through a third party; they are out of scope by default and must be an explicit,
-disclosed user choice.
+disclosed user choice. To keep the page rebuilt and verified automatically — or to build
+without a local Python environment — adapt `assets/build-playlist.yml`: commit `inventory.json`
+to the media repo and the Action builds, verifies (30 checks) and commits the page.
 
 ## Related skills — do not conflate
 

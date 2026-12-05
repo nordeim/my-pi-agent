@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Static verification harness for a generated GitHub folder playlist (30 checks).
 
-Usage: python scripts/verify.py player.html player.html.inventory.json [--path P] [--allow-empty]
+Usage: python scripts/verify.py player.html player.html.inventory.json [--path P]
+           [--allow-empty] [--allow-sinks]
 Accepts the resolved sidecar (preferred), a raw Contents array, or a Trees object (--path).
 Exit 0 = all pass | 1 = a check failed | 2 = unusable inventory. Standard library only.
+
+--allow-sinks is a disclosed override for check 08 ONLY: the exit code becomes 0, but the
+summary still names 08 as OVERRIDDEN (never a clean ALL PASS) — audit the inline script
+by hand before shipping. Every other failing check still gates the exit code.
 """
 import argparse, base64, hashlib, json, re, sys
 from html.parser import HTMLParser
@@ -14,8 +19,17 @@ HOSTS = {"raw.githubusercontent.com", "media.githubusercontent.com", "api.github
 MEDIA = re.compile(r"[.](mp4|webm|ogv|mov|m4v|mp3|m4a|aac|ogg|opus|wav|flac)$", re.I)
 RESOLVED = "github-folder-playlist/resolved-v1"
 BADGE = r"^([0-9]{3,4})[._-]"
-SINKS = re.compile(r"[.](innerHTML|outerHTML)\s*(?:[+\-*/&|^]|\|\||&&|\?\?)?="
-                   r"|insertAdjacentHTML|document[.]write|\beval\(|\bFunction\(")
+# HTML-injection sinks, property-scoped on purpose (v2.1.1 audit: an agent
+# hand-inlining this regex dropped the (innerHTML|outerHTML) group and un-escaped
+# the leading dot, which made it match ANY `x=` assignment such as `var C=JSON...`).
+# The leading [.] requires a literal property access, so plain assignments cannot
+# match — and do NOT "simplify" this to `\binnerHTML\s*=` style: that stops catching
+# compound assignments (`innerHTML+=`, `innerHTML||=`) and bare insertAdjacentHTML(
+# calls, which the sink-direct AND sink-compound mutation evals both require.
+SINKS = re.compile(r"[.](innerHTML|outerHTML)\s*(?:[+\-*/&|^]|\|\||&&|\?\?)?="  # x.innerHTML = / += / ||= ...
+                   r"|insertAdjacentHTML"                                     # any mention (assigned or called)
+                   r"|document[.]write"                                       # document.write / writeln(
+                   r"|\beval\(|\bFunction\(")                                    # direct eval / Function ctor
 # The builder's own placeholder tokens. A filename may legitimately contain "{{"
 # (e.g. a file literally named {{SCRIPT_SRC}}.mp4 — F14), so check #24 only looks
 # for these tokens OUTSIDE the baked rows, where only the builder writes them.
@@ -93,6 +107,9 @@ def main():
     ap = argparse.ArgumentParser(description="Static verification for a generated playlist page.")
     ap.add_argument("page"); ap.add_argument("inventory")
     ap.add_argument("--path", default=""); ap.add_argument("--allow-empty", action="store_true")
+    ap.add_argument("--allow-sinks", action="store_true",
+                    help="disclosed override: check 08 no longer gates the exit code, "
+                         "but the summary must still name it as OVERRIDDEN")
     a = ap.parse_args()
     page = Path(a.page).read_text(encoding="utf-8")
     try:
@@ -148,7 +165,8 @@ def main():
       "12 host allow-list": hosts <= HOSTS,
       "13 play() rejections handled": all(k in js for k in ("AbortError","NotAllowedError","NotSupportedError")),
       "14 MediaError 2/3/4 mapped": all(("%d:" % c) in js for c in (2,3,4)),
-      "15 sync validates name + type": "safe(f.name)" in js and "f.type!=='file'" in js,
+      "15 sync validates name + type": ("safe(f.name)" in js and "f.type!=='file'" in js
+          and "indexOf('/')<0" in js and r"indexOf('\\')<0" in js),
       "16 sync/probe have abort timeout": "AbortController" in js and ".abort()" in js,
       "17 noopener noreferrer on _blank": all("noopener" in r and "noreferrer" in r for r in p.blank),
       "18 preventDefault before play in click path": "preventDefault" in click and "play(li)" in click,
@@ -167,8 +185,17 @@ def main():
     }
     print(json.dumps(checks, indent=1))
     bad = [k for k, v in checks.items() if not v]
-    print("ALL PASS" if not bad else "FAILED: " + ", ".join(bad))
-    return 0 if not bad else 1
+    overridden = [k for k in bad if k.startswith("08")] if a.allow_sinks else []
+    if not bad:
+        print("ALL PASS")
+        return 0
+    if overridden and set(bad) <= set(overridden):
+        # --allow-sinks: exit 0, but the failure is named, never silently green.
+        print("OVERRIDDEN: " + ", ".join(overridden)
+              + " (--allow-sinks; manual audit of the inline script required before shipping)")
+        return 0
+    print("FAILED: " + ", ".join(bad))
+    return 1
 
 
 if __name__ == "__main__":

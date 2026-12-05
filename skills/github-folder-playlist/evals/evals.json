@@ -59,7 +59,8 @@
     {"id": "sink-compound", "edit": "inject document.body.innerHTML+=''", "must_fail": "08 no HTML-injection sinks"},
     {"id": "script-edit", "edit": "append any statement to the inline script without rebuilding", "must_fail": "11 CSP hash matches inline script"},
     {"id": "drop-playsinline", "edit": "remove playsinline from the video element", "must_fail": "19 playsinline on video"},
-    {"id": "drop-sync-sort", "edit": "remove res.ok.sort(...) from the sync handler", "must_fail": "26 sync applies natural sort"}
+    {"id": "drop-sync-sort", "edit": "remove res.ok.sort(...) from the sync handler", "must_fail": "26 sync applies natural sort"},
+    {"id": "break-safe-guard", "edit": "in safe(), replace the backslash guard indexOf('\\') with indexOf('') — the exact transcription defect both v2.1.1 independent runs shipped; it makes safe() return false for every name, so Sync rejects every file", "must_fail": "15 sync validates name + type"}
   ],
   "regression_cases": [
     {"id": "empty-inventory", "input": "[]", "expected": "builder exit 2; with --allow-empty the page verifies only with --allow-empty (#30)"},
@@ -89,11 +90,15 @@
      "expected": "1023 probed, 1024 skipped; both lfs:false with raw urls; verify 30/30"},
     {"id": "lfs-unprobed-suspect",
      "input": "pointer-only folder built WITHOUT --lfs-check",
-     "expected": "MUST exit 3, tag LFS?, sidecar lfs:null, verify #27 fails (F15: an unprobed suspect is unknown, never 'real bytes'); --allow-unknown-lfs is the disclosed override"}
+     "expected": "MUST exit 3, tag LFS?, sidecar lfs:null, verify #27 fails (F15: an unprobed suspect is unknown, never 'real bytes'); --allow-unknown-lfs is the disclosed override"},
+    {"id": "verify-allow-sinks-override",
+     "input": "a page carrying a real injection sink (e.g. document.body.innerHTML=''), verified twice: without and with --allow-sinks",
+     "expected": "without the flag: exit 1 with #08 in the failure set. With the flag: exit 0 BUT the summary line names check 08 as OVERRIDDEN (--allow-sinks; manual audit required) — never a clean ALL PASS; and the flag masks ONLY #08: any other failing check still yields exit 1"}
   ],
   "conventions": {
     "must_fail_semantics": "inclusion, not exactness — the named check must be among the failed checks; a mutation may additionally trip others (e.g. drop-sync-sort trips #11 AND #26; any script edit also breaks the #11 CSP hash)",
     "regression_runner": "scripts/fixtures/run_lfs_regression.py executes the lfs-* cases end-to-end against a local stand-in host (see references/platform-facts.md)",
-    "fixture_note": "fixture inventory sizes are the logical git blob sizes; the 'full' server mode pads the wire body past 1 KB only to prove the bounded read"
+    "fixture_note": "fixture inventory sizes are the logical git blob sizes; the 'full' server mode pads the wire body past 1 KB only to prove the bounded read",
+    "override_discipline": "--allow-sinks (verify) and --allow-unknown-lfs / --allow-truncated / --allow-empty (builder/verify) are deliberate, disclosed overrides — an override may downgrade its own exit code but must always be named in the output; it can never silence a check it does not target"
   }
 }
