@@ -15,6 +15,9 @@ loads them):
 - `v2.2_suggested_patching_plan.md` — the v2.2 audit (fetch integrity, mutation no-op, CI budget, orchestrator)
 - `v2.2_test_execution.md` — the relax6 execution run against v2.2.0
 - `v2.3.0_patching_plan_validation_report.md` — executed validation record of the v2.2 plan (all seven suggestions applied: checksums + fetch integrity, `mutate.py`, `run_pipeline.py`, `preflight.py`, `--token-env`, CI hardening, fixture cwd fix)
+- `v2.3_suggested_patching_plan.md` — the v2.3 audit (check-08 false positive, restricted-Python contingency, partial-tree fetch, tiny-media guidance)
+- `v2.3_test_execution.md` — the relax7 execution run against v2.3.0 (hand-replicated under restricted Python; its baked list holds 48 rows while the badge claims 62 — the hand-assembly hazard, live)
+- `v2.3.1_patching_plan_validation_report.md` — executed validation record of the v2.3 plan (three documentation suggestions applied; the regex suggestion rejected by execution — already remediated in 2.2.0 and strictly stronger than the proposed replacement)
 
 Superseded material (the 78 KB v2.0 patching plan, alternate-model transcript, session
 logs, sample artifact) was moved out of the installable tree to

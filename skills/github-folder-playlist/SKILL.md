@@ -4,7 +4,7 @@ description: Builds one self-contained HTML file that lists every file in a publ
 license: MIT
 compatibility: Requires outbound HTTPS to api.github.com, raw.githubusercontent.com and media.githubusercontent.com. Bundled scripts need Python 3.8+ (standard library only).
 metadata:
-  version: "2.3.0"
+  version: "2.3.1"
   author: "OpenClaw skill collection"
   tags: "github, html, video, audio, streaming, autoplay, playlist, csp, zero-dependency"
   last-verified: "2026-12-05"
@@ -89,11 +89,16 @@ only; no credentials in any artifact. Present only content the user may distribu
 command — `python scripts/run_pipeline.py --repo {owner}/{repo} --ref {ref} --path {path}`
 — fetch → build → verify → the 7 mutations → the offline LFS fixture, stopping at the first
 failure, so no gate can be skipped or hand-faked. If Python is unavailable, use the CI
-route (`assets/build-playlist.yml`) instead. **Never hand-build the page or hand-copy the
-template script** (Phase 6 documents the two v2.1.1 runs that did and shipped defects).
-Fetch the skill's own files byte-exact and verify `checksums.sha256` (see §8) before
-building — a lossy channel that renders instead of transfers bytes is the other way this
-skill ships broken.
+route (`assets/build-playlist.yml`) instead; if it is merely *restricted* (transient
+execution errors, not absence), retry the command, then use the CI route — Phase 4's
+hand-replication contingency is the last resort. **Never hand-build the page or hand-copy
+the template script** (Phase 6 documents the two v2.1.1 runs that did and shipped defects).
+**Fetch the complete skill tree before Phase 1** — every file in the diagram above,
+including `references/` and `assets/`, never a subset deferred until "needed": the v2.3
+run that started from `SKILL.md` + `scripts/` alone could not execute Phase 5's browser
+matrix or cite the codec facts it needed. Fetch the files byte-exact and verify
+`checksums.sha256` (see §8) before building — a lossy channel that renders instead of
+transfers bytes is the other way this skill ships broken.
 
 Copy this checklist and track progress:
 
@@ -168,6 +173,22 @@ Exit codes: **0** ok · **2** bad/empty/truncated inventory · **3** unresolved 
 Useful flags: `--title`, `--date YYYY-MM-DD` (byte-identical rebuilds), `--footer HTML`,
 `--inventory-out`, `--allow-empty`, `--allow-unknown-lfs`, `--allow-truncated`.
 Overrides are deliberate, disclosed choices — never defaults.
+
+**Known-tiny media files**: a genuinely sub-kilobyte clip (not an LFS pointer) trips the
+same `0 < size < 1024` suspect gate. Build with `--lfs-check`; a successful probe resolves
+it `lfs: false` (fixture L5 — the gate is not a size heuristic). When the probe cannot run
+for files known to be real media, `--allow-unknown-lfs` is the disclosed override — and
+those files must be named in the handoff.
+
+**Environment-restricted Python (contingency).** Transient `execute error`s are not the
+same as Python being absent: retry the script, then use the CI route. Only when neither
+works may the build be hand-replicated — and then you MUST replicate `natkey()`,
+`safe_name()` and the CSP SHA-256 hashing exactly as written in the fetched
+`scripts/build_player.py` and `assets/player-template.html`, never from memory or a
+rendered excerpt, keep every lockstep pair intact, disclose the manual replication in the
+handoff, and re-run the full verification as soon as any runner exists. Inventing new
+sorting or sanitization logic breaks P8. The v2.3 run forced down this path shipped a
+48-row page badged "62 files" — the exact defect class these gates exist to catch.
 
 **Never hand-edit the inline script without rebuilding** — the CSP hash will no longer match
 and the page will run with no JavaScript. To change behaviour, edit
@@ -304,6 +325,10 @@ manifest protects the *input*:
   raw.githubusercontent.com request. Never read the files through a summarizing/extractor
   channel that re-renders text: backslashes, quotes and regexes get mangled exactly where
   it hurts (`safe()` guards, the `SINKS` regex).
+- Fetch the **whole tree, not a subset** — SKILL.md, `scripts/`, `assets/`, `references/`,
+  `evals/` and `checksums.sha256` itself, up front: the v2.3 run that fetched only
+  `SKILL.md` and `scripts/` starved Phase 5's browser matrix and the codec matrix of their
+  source material.
 - After fetching, run `sha256sum -c checksums.sha256` from the skill root. The manifest
   covers SKILL.md, scripts/, assets/, references/ and evals/ — not itself, and not docs/
   (audit provenance). A mismatch means corruption or a stale mirror — re-fetch; never
