@@ -3,14 +3,17 @@
 
 Usage:
   python scripts/fetch_inventory.py --repo OWNER/REPO --ref main --path media/clips
-      [--out inventory.json] [--trees]
+      [--out inventory.json] [--trees] [--token-env NAME]
 
-Never sends credentials. Validates the response shape before writing: an API error object
-is never saved as an inventory. The Trees path walks NON-recursively to the folder, so
-`truncated` cannot silently drop entries. Prints a recon summary.
+Sends no credentials unless --token-env NAMES an environment variable (a
+runtime-only opt-in for CI, e.g. GITHUB_TOKEN); the token is sent as an
+Authorization header and never written anywhere. Validates the response shape
+before writing: an API error object is never saved as an inventory. The Trees
+path walks NON-recursively to the folder, so `truncated` cannot silently drop
+entries. Prints a recon summary.
 Exit 0 = ok | 2 = network, shape or path failure.
 """
-import argparse, json, re, sys
+import argparse, json, os, re, sys
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -20,9 +23,11 @@ API = "https://api.github.com/repos/"
 MEDIA = re.compile(r"\.(mp4|webm|ogv|mov|m4v|mp3|m4a|aac|ogg|opus|wav|flac)$", re.I)
 
 
-def get(url):
-    req = Request(url, headers={"Accept": "application/vnd.github+json",
-                                "User-Agent": "playlist-recon"})
+def get(url, token=None):
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "playlist-recon"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    req = Request(url, headers=headers)
     with urlopen(req, timeout=20) as r:
         return json.loads(r.read().decode("utf-8"))
 
@@ -31,21 +36,21 @@ def seg(p):
     return "/".join(quote(x, safe="") for x in p.split("/") if x)
 
 
-def contents(owner, repo, ref, path):
+def contents(owner, repo, ref, path, token=None):
     return get(API + "%s/%s/contents/%s?ref=%s"
-               % (quote(owner), quote(repo), seg(path), quote(ref, safe="/")))
+               % (quote(owner), quote(repo), seg(path), quote(ref, safe="/")), token)
 
 
-def tree_folder(owner, repo, ref, path):
+def tree_folder(owner, repo, ref, path, token=None):
     """Resolve ref -> root tree, then walk one level per path segment. Truncation-immune."""
     base = API + "%s/%s/git/trees/" % (quote(owner), quote(repo))
-    head = get(API + "%s/%s/commits/%s" % (quote(owner), quote(repo), quote(ref, safe="/")))
-    node = get(base + head["commit"]["tree"]["sha"])
+    head = get(API + "%s/%s/commits/%s" % (quote(owner), quote(repo), quote(ref, safe="/")), token)
+    node = get(base + head["commit"]["tree"]["sha"], token)
     for part in [x for x in path.split("/") if x]:
         hit = [e for e in node.get("tree", []) if e.get("type") == "tree" and e.get("path") == part]
         if not hit:
             raise ValueError("folder segment not found: " + part)
-        node = get(base + hit[0]["sha"])
+        node = get(base + hit[0]["sha"], token)
     if node.get("truncated"):
         raise ValueError("folder tree truncated; split the folder")
     prefix = (path.strip("/") + "/") if path.strip("/") else ""
@@ -59,21 +64,29 @@ def main():
     ap.add_argument("--repo", required=True); ap.add_argument("--ref", required=True)
     ap.add_argument("--path", default=""); ap.add_argument("--out", default="inventory.json")
     ap.add_argument("--trees", action="store_true")
+    ap.add_argument("--token-env", metavar="NAME",
+                    help="read a GitHub API token from this environment variable at "
+                         "runtime only (e.g. GITHUB_TOKEN in CI); sent as an "
+                         "Authorization header, never written anywhere. Default: anonymous.")
     a = ap.parse_args()
     owner, repo = a.repo.split("/", 1)
     path = a.path.strip("/")
+    token = os.environ.get(a.token_env) if a.token_env else None
+    if a.token_env and not token:
+        print("ERROR: --token-env %s is unset or empty" % a.token_env, file=sys.stderr)
+        return 2
     try:
         if a.trees:
-            data, how = tree_folder(owner, repo, a.ref, path), "trees"
+            data, how = tree_folder(owner, repo, a.ref, path, token), "trees"
         else:
-            data = contents(owner, repo, a.ref, path)
+            data = contents(owner, repo, a.ref, path, token)
             if not isinstance(data, list):
                 raise ValueError("Contents returned an object, not a listing: %s"
                                  % str(data.get("message", "file or submodule"))[:120])
             how = "contents"
             if len(data) >= 1000:
                 print("NOTE: 1,000-entry cap reached; switching to Trees", file=sys.stderr)
-                data, how = tree_folder(owner, repo, a.ref, path), "trees"
+                data, how = tree_folder(owner, repo, a.ref, path, token), "trees"
     except HTTPError as exc:
         why = "rate limit (60/hour/IP)" if exc.code in (403, 429) else "HTTP %d" % exc.code
         print("ERROR: %s - %s" % (why, exc.url), file=sys.stderr); return 2

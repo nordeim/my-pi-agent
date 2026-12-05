@@ -12,6 +12,9 @@ loads them):
 - `v2.1.1_test_execution_1.md`, `v2.1.1_test_execution_2.md` — the relax4/relax3 independent runs against v2.1.1 (both hand-inlined the pipeline; both delivered a transcription-broken `safe()`, and run 1 hand-miscomputed the count badge)
 - `v2.1.1_suggested_patching_plan.md` — the plan validated and applied in 2.2.0 (its check-08 regex replacement was rejected by execution: the shipped regex never reproduced the reported false positive, and the proposed replacement misses the `sink-compound` mutation)
 - `v2.2.0_patching_plan_validation_report.md` — executed validation record of the v2.1.1 plan
+- `v2.2_suggested_patching_plan.md` — the v2.2 audit (fetch integrity, mutation no-op, CI budget, orchestrator)
+- `v2.2_test_execution.md` — the relax6 execution run against v2.2.0
+- `v2.3.0_patching_plan_validation_report.md` — executed validation record of the v2.2 plan (all seven suggestions applied: checksums + fetch integrity, `mutate.py`, `run_pipeline.py`, `preflight.py`, `--token-env`, CI hardening, fixture cwd fix)
 
 Superseded material (the 78 KB v2.0 patching plan, alternate-model transcript, session
 logs, sample artifact) was moved out of the installable tree to

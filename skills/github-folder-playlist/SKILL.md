@@ -4,7 +4,7 @@ description: Builds one self-contained HTML file that lists every file in a publ
 license: MIT
 compatibility: Requires outbound HTTPS to api.github.com, raw.githubusercontent.com and media.githubusercontent.com. Bundled scripts need Python 3.8+ (standard library only).
 metadata:
-  version: "2.2.0"
+  version: "2.3.0"
   author: "OpenClaw skill collection"
   tags: "github, html, video, audio, streaming, autoplay, playlist, csp, zero-dependency"
   last-verified: "2026-12-05"
@@ -16,16 +16,20 @@ metadata:
 ```
 github-folder-playlist/
 ├── SKILL.md                      # routing, invariants, gotchas, 6 phases, contracts
+├── checksums.sha256              # fetch-integrity manifest (see §8 Fetch integrity)
 ├── references/
 │   ├── platform-facts.md         # endpoints, headers, codec matrix, autoplay, matrix
 │   └── troubleshooting.md        # pitfalls, decision trees, anti-patterns, related skills
 ├── assets/
 │   ├── player-template.html   # reference implementation (219 lines)
-│   └── build-playlist.yml     # GitHub Actions template: inventory.json → built, verified page
+│   └── build-playlist.yml     # GitHub Actions: checksummed fetch → build → verify → mutation/fixture gates
 ├── scripts/
 │   ├── fetch_inventory.py        # API → inventory.json, Trees fallback, shape-validated
 │   ├── build_player.py           # inventory → player.html + resolved sidecar, CSP hash
 │   ├── verify.py                 # 30 static checks, exit-coded
+│   ├── run_pipeline.py           # one-command gate chain: fetch→build→verify→mutations→fixture
+│   ├── mutate.py                 # the 7 mutation cases as byte-exact edits; refuses silent no-ops
+│   ├── preflight.py              # optional bounded network probe → JSON evidence
 │   └── fixtures/
 │       └── run_lfs_regression.py # offline LFS tri-state regression (local stand-in host)
 └── evals/evals.json              # triggers, output cases, mutations, regressions
@@ -77,8 +81,19 @@ only; no credentials in any artifact. Present only content the user may distribu
 | User activation is consumed by `await`/`setTimeout` | Call `play()` synchronously in the click handler; resolve LFS at build/sync time, never on click |
 | Python `quote()` and JS `encodeURIComponent()` differ on `!*'()` | Use `safe="!*'()"` so baked and synced URLs are byte-identical |
 | The API returns entries **lexicographically** (`av1, av10, av2`) | Sorting only at build time means the first Sync silently reorders the list (P8) |
+| Fetching the skill through a summarizing/extractor channel strips backslashes and regexes, and caches can serve stale versions | Fetch the files byte-exact and verify `checksums.sha256`; pin `SKILL_REF`; never transcribe through a rendering layer |
 
 ## 4. Workflow
+
+**Path selection first (P1).** If your environment can run Python, run every gate with one
+command — `python scripts/run_pipeline.py --repo {owner}/{repo} --ref {ref} --path {path}`
+— fetch → build → verify → the 7 mutations → the offline LFS fixture, stopping at the first
+failure, so no gate can be skipped or hand-faked. If Python is unavailable, use the CI
+route (`assets/build-playlist.yml`) instead. **Never hand-build the page or hand-copy the
+template script** (Phase 6 documents the two v2.1.1 runs that did and shipped defects).
+Fetch the skill's own files byte-exact and verify `checksums.sha256` (see §8) before
+building — a lossy channel that renders instead of transfers bytes is the other way this
+skill ships broken.
 
 Copy this checklist and track progress:
 
@@ -104,7 +119,9 @@ Trees API at the 1,000-entry cap, walks trees **non-recursively** so `truncated`
 and prints count, bytes, duplicate blob SHAs, numbering gaps and LFS suspects. Manual
 equivalent: `curl -sH "Accept: application/vnd.github+json" ".../contents/{path}?ref={ref}"`.
 
-Optionally run the header and codec pre-flight in `references/platform-facts.md`.
+Optionally run the header and codec pre-flight in `references/platform-facts.md`;
+`scripts/preflight.py` automates the header/bounded-Range/container half of it and emits
+JSON evidence.
 **Split egress is normal**: if *any required host* is unreachable, name which one
 (`api.github.com` vs `raw.githubusercontent.com` vs `media.githubusercontent.com`) and defer
 only the checks that host serves — never the whole verification.
@@ -174,7 +191,16 @@ you have manually audited the inline script; every other check still gates.
 
 Then run the mutation cases below against your build (each must fail its named check),
 execute the browser matrix in `references/platform-facts.md`, or hand it to the user and
-label every unrun row. The seven mutation edits, so no extra file fetch is needed:
+label every unrun row. Apply the edits with `scripts/mutate.py` — a byte-exact harness
+that exits non-zero when a mutation target is missing or ambiguous, so a case can never
+silently no-op (the prose descriptions below are documentation, not the application
+mechanism):
+
+```bash
+python scripts/mutate.py --page player.html --inventory player.html.inventory.json --all
+```
+
+The seven mutation edits, so no extra file fetch is needed:
 
 | # | Mutation | Must fail check |
 |---|---|---|
@@ -196,7 +222,8 @@ reported as: "Deferred: <reason>", never as passed.
 
 Report executed and deferred checks separately — never present an unrun test as passed.
 For the LFS tri-state offline, run `scripts/fixtures/run_lfs_regression.py` (no egress;
-see `references/platform-facts.md`).
+the skill root is resolved from the script's own location, so bare invocation works from
+any cwd — see `references/platform-facts.md`).
 
 ### Phase 6 — Deliver (~5%)
 
@@ -233,7 +260,10 @@ use a third-party MIME-fixing proxy; rely on rewriting `Content-Disposition`; cr
 dedupe or drop files silently; skip CSP; percent-encode only the filename; trust
 `download_url` for LFS files; **verify a resolved build against the raw inventory**;
 **accept an API error object or an empty listing as a valid inventory**; **sort only at build
-time**; **call `arrayBuffer()` on a probe response without checking for `206`**.
+time**; **call `arrayBuffer()` on a probe response without checking for `206`**;
+**fetch or hand-copy the skill's own files through a lossy/summarizing channel** (verify
+`checksums.sha256` first; use `run_pipeline.py`); **apply a mutation whose target bytes
+cannot be found** (that is a vacuous pass — `mutate.py` refuses it).
 
 ## 7. Definition of done
 
@@ -242,6 +272,7 @@ time**; **call `arrayBuffer()` on a probe response without checking for `206`**.
 - [ ] `verify.py` exits 0 **against the resolved sidecar**; browser matrix executed or honestly handed off
 - [ ] One file, hashed CSP, no injection sinks, no credentials, no third-party code
 - [ ] Baked and synced rendering/ordering identical (P8)
+- [ ] Toolchain byte-exact: `sha256sum -c checksums.sha256` clean before the build
 - [ ] Output contract sections 1–7 present
 
 ## 8. Resources and maintenance
@@ -252,15 +283,44 @@ time**; **call `arrayBuffer()` on a probe response without checking for `206`**.
 - `assets/build-playlist.yml` — GitHub Actions template: drop `inventory.json` into a repo,
   the Action builds + verifies + commits the page with the pinned scripts (no local Python needed).
 - `scripts/fetch_inventory.py`, `scripts/build_player.py`, `scripts/verify.py` — run, do not read into context.
+- `scripts/run_pipeline.py` — the one-command gate chain (fetch → build → verify →
+  mutations → fixture); prefer it over hand-running the stages: it cannot skip a gate.
+- `scripts/mutate.py` — applies the seven mutation cases by exact source-byte match and
+  exits non-zero when a target is missing or ambiguous, so a mutation can never silently
+  no-op (the v2.2 audit's vacuous-verification hole).
+- `scripts/preflight.py` — optional build-time network probe (headers, bounded Range,
+  container sniff) emitting JSON evidence; the output page stays zero-dependency.
 - `scripts/fixtures/run_lfs_regression.py` — offline LFS regression: L1–L12 exit-code matrix, run when touching LFS logic.
 - `evals/evals.json` — trigger, output, mutation and regression cases; `must_fail` means the named check is *included* in the failure set. The seven mutation edits are inlined in Phase 5; the file adds trigger/output/regression detail.
+- `checksums.sha256` — fetch-integrity manifest; see "Fetch integrity" below.
+
+### Fetch integrity (P1 — the bytes you consume are as trust-critical as the page you emit)
+
+Both v2.1.1 hand-inlined runs were corrupted in transit (a stripped backslash guard, a
+stale cached SKILL.md); the skill's hash and verifier protect its *output*, and this
+manifest protects the *input*:
+
+- Fetch the skill by its **bytes** — Contents API (base64 body + blob SHA) or a direct
+  raw.githubusercontent.com request. Never read the files through a summarizing/extractor
+  channel that re-renders text: backslashes, quotes and regexes get mangled exactly where
+  it hurts (`safe()` guards, the `SINKS` regex).
+- After fetching, run `sha256sum -c checksums.sha256` from the skill root. The manifest
+  covers SKILL.md, scripts/, assets/, references/ and evals/ — not itself, and not docs/
+  (audit provenance). A mismatch means corruption or a stale mirror — re-fetch; never
+  "repair" bytes by hand.
+- Caching layers can serve a stale skill version: pin `SKILL_REF` to a commit SHA, or
+  compare the blob SHA the Contents API reports against the file you hold.
+- Regenerate the manifest after any change to a covered file (from the skill root):
+  `sha256sum SKILL.md scripts/*.py scripts/fixtures/*.py assets/* references/* evals/evals.json > checksums.sha256`
 
 **Lockstep pairs** (change one, change the other, then rebuild): template `row()` ↔ builder
 row emission; template `nk()`/`cmp()` ↔ builder `natkey()`; template `safe()` ↔
 `build_player.safe_name()` ↔ `verify.safe_name()`; template structure ↔ `verify.py` slices.
 The `safe()` lockstep extends to check 15: the verifier asserts both `safe()` guards
 (`indexOf('/')<0` and `indexOf('\\')<0`) are present, so a transcription defect in the
-template script cannot pass verification.
+template script cannot pass verification. The byte-exact mutation targets in
+`scripts/mutate.py` are part of this lockstep too: a template edit must update them (the
+harness fails loudly — never silently).
 
 Review when: GitHub changes raw-host headers or the Contents schema; browsers change autoplay
 or codec support; the LFS pointer format changes. Semver: **patch = wording and bug fixes**,

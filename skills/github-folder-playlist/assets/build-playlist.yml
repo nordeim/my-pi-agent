@@ -1,41 +1,56 @@
-# build-playlist.yml — GitHub Actions template for github-folder-playlist (v2.2.0)
+# build-playlist.yml — GitHub Actions template for github-folder-playlist (v2.3.0)
 #
-# What it does: rebuilds the self-contained playlist page from the pinned skill
-# scripts, runs the 30-check verifier (must print ALL PASS), and commits the page
-# back to main — so a user can keep a folder player fresh by dropping
-# inventory.json into a repo instead of hand-assembling HTML (the v2.1.1
-# independent test runs showed hand-assembly introduces transcription defects).
+# What it does: fetches the pinned skill files (byte-exact, checksum-verified),
+# rebuilds the self-contained playlist page, runs the 30-check verifier (must
+# print ALL PASS), the 7-case mutation gate and the offline LFS fixture, then
+# commits the page back to the default branch — so a user can keep a folder
+# player fresh by dropping inventory.json into a repo instead of hand-
+# assembling HTML (the v2.1.1 independent runs showed hand-assembly introduces
+# transcription defects).
 #
 # To use in YOUR media repo:
 #   1. Copy this file to .github/workflows/build-playlist.yml.
 #   2. Generate and commit inventory.json once (from any machine with egress):
 #        python fetch_inventory.py --repo OWNER/REPO --ref main --path MEDIA --out inventory.json
-#   3. Adjust the env block below (FOLDER at minimum).
+#   3. Adjust the env block below (FOLDER at minimum; REF together with
+#      on.push.branches if your default branch is not main).
 #   4. Optional hosting: rename PAGE to index.html and enable GitHub Pages.
 #
 # Notes:
 # - SKILL_REF pins where the builder/verifier/template come from. Pin a commit
 #   SHA of nordeim/my-pi-agent for byte-reproducible builds; "main" tracks the
-#   newest audited skill instead.
-# - FETCH_INVENTORY: "true" re-enumerates before each build (one API request of
-#   the GITHUB_TOKEN budget — per-repo, far above the anonymous 60/hour/IP);
-#   "false" builds from the committed inventory.json only.
+#   newest audited skill instead. Every fetched file is verified against
+#   checksums.sha256 from the same ref — a lossy mirror or a stale cache fails
+#   the job instead of shipping a corrupted toolchain (v2.2 audit P1).
+# - FETCH_INVENTORY: "true" re-enumerates before each build. fetch_inventory.py
+#   sends no credentials unless FETCH_TOKEN names an environment variable at
+#   runtime — with FETCH_TOKEN: GITHUB_TOKEN the request is authenticated
+#   per-repo (well above the anonymous 60/hour/IP limit, which is shared on
+#   GitHub-hosted runners); set it to "" to stay anonymous.
+# - Concurrency: rapid pushes cancel the superseded run instead of racing two
+#   commit-back pushes against each other.
 
 name: build folder playlist
 
 on:
   push:
-    branches: [main]
+    branches: [main]   # adjust together with REF if your default branch differs
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: build-playlist-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   FOLDER: media             # the repo folder to list ("" = repository root)
   PAGE: index.html          # committed output page (+ PAGE.inventory.json sidecar)
+  REF: main                 # ref used for enumeration and build (keep in sync with on.push)
   SKILL_REF: main           # tag / commit SHA / branch of nordeim/my-pi-agent
   FETCH_INVENTORY: "false"  # "true" = refresh inventory.json from the API each run
+  FETCH_TOKEN: "GITHUB_TOKEN"  # name of a runtime env var with a token, or "" for anonymous
 
 jobs:
   build:
@@ -47,26 +62,40 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Fetch the pinned skill scripts (standard library only)
+      - name: Fetch the pinned skill (byte-exact, checksum-verified)
         run: |
           base="https://raw.githubusercontent.com/nordeim/my-pi-agent/${SKILL_REF}/skills/github-folder-playlist"
-          curl -fsSLo fetch_inventory.py "${base}/scripts/fetch_inventory.py"
-          curl -fsSLo build_player.py    "${base}/scripts/build_player.py"
-          curl -fsSLo verify.py          "${base}/scripts/verify.py"
-          mkdir -p assets
-          curl -fsSLo assets/player-template.html "${base}/assets/player-template.html"
+          curl -fsSLo checksums.sha256 "${base}/checksums.sha256"
+          while read -r sum path; do
+            mkdir -p "$(dirname "$path")"
+            curl -fsSLo "$path" "${base}/${path}"
+          done < checksums.sha256
+          sha256sum -c checksums.sha256   # any mismatch fails the job
 
       - name: Re-enumerate the folder (optional)
         if: env.FETCH_INVENTORY == 'true'
-        run: python fetch_inventory.py --repo "${GITHUB_REPOSITORY}" --ref main --path "${FOLDER}" --out inventory.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          args=()
+          if [ -n "$FETCH_TOKEN" ]; then args+=(--token-env "$FETCH_TOKEN"); fi
+          python scripts/fetch_inventory.py --repo "${GITHUB_REPOSITORY}" --ref "${REF}" \
+            --path "${FOLDER}" --out inventory.json "${args[@]}"
 
       - name: Build and verify
         run: |
-          python build_player.py inventory.json \
-            --repo "${GITHUB_REPOSITORY}" --ref main --path "${FOLDER}" \
+          python scripts/build_player.py inventory.json \
+            --repo "${GITHUB_REPOSITORY}" --ref "${REF}" --path "${FOLDER}" \
             --template assets/player-template.html \
             --out "${PAGE}" --lfs-check
           python verify.py "${PAGE}" "${PAGE}.inventory.json"   # exit 0 = ALL PASS
+
+      - name: Mutation gate (each of the 7 cases must trip its named check)
+        run: python scripts/mutate.py --page "${PAGE}" --inventory "${PAGE}.inventory.json" --all
+
+      - name: Offline LFS fixture gate
+        working-directory: ${{ runner.temp }}
+        run: python "${GITHUB_WORKSPACE}/scripts/fixtures/run_lfs_regression.py"
 
       - name: Commit the built page
         run: |

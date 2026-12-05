@@ -210,12 +210,15 @@ CASES = [
       "1080.av10.mp4": (True, "media", ["LFS", "1080p"]),
       "README.md": (False, "raw", [])}, []),
 ]
-XFAIL = {"L6": "F15 — unprobed LFS suspect is labelled lfs:false instead of null"}
+XFAIL = {}  # none currently: F15 closed in v2.1.1 — L6 asserts lfs:null + exit 3 + tag LFS?
 
 
 def main():
     ap = argparse.ArgumentParser(description="Synthetic LFS regression fixture.")
-    ap.add_argument("--skill-dir", default=".")
+    ap.add_argument("--skill-dir",
+                    default=str(Path(__file__).resolve().parents[2]),
+                    help="skill root (default: derived from this file's location, so "
+                         "bare invocation works from any cwd)")
     ap.add_argument("--slow", action="store_true", help="include the 12 s hang case (L12)")
     ap.add_argument("--json")
     a = ap.parse_args()

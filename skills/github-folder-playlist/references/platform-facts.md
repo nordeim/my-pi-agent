@@ -109,6 +109,8 @@ ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,heigh
   -of default=nw=1 "{raw_url}"
 # LFS pointer check (first bytes of a suspect <1 KB file)
 curl -s -r 0-127 "{raw_url}" | head -c 60
+# automatable header/Range/container probe (JSON evidence; build-time only)
+python scripts/preflight.py "{raw_url}"
 # full chain
 python scripts/fetch_inventory.py --repo {o}/{r} --ref {b} --path {p} --out inventory.json
 python scripts/build_player.py inventory.json --repo {o}/{r} --ref {b} --path {p} \
@@ -133,6 +135,11 @@ real data. This fixture exercises it deterministically with a local stand-in hos
 python scripts/fixtures/run_lfs_regression.py --skill-dir . --json lfs_report.json
 python scripts/fixtures/run_lfs_regression.py --skill-dir . --slow   # adds the 12 s timeout case
 ```
+
+The fixture resolves the skill root from its own file location, so bare invocation
+(`python scripts/fixtures/run_lfs_regression.py`) works from any cwd; `--skill-dir` remains
+available for explicit overrides. Scratch files (lfs_inv.json, lfs_*.html) land in the
+current working directory.
 
 Only the transport is substituted; `probe_lfs`, `main()`, the sidecar and `verify.py`
 all run unmodified, and the shim refuses any non-fixture URL. Exit 0 = all cases as

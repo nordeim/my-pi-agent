@@ -54,13 +54,13 @@
     }
   ],
   "mutation_cases": [
-    {"id": "rename-row", "edit": "change one data-name attribute", "must_fail": "25 name matches href"},
-    {"id": "sink-direct", "edit": "inject document.body.innerHTML=''", "must_fail": "08 no HTML-injection sinks"},
-    {"id": "sink-compound", "edit": "inject document.body.innerHTML+=''", "must_fail": "08 no HTML-injection sinks"},
-    {"id": "script-edit", "edit": "append any statement to the inline script without rebuilding", "must_fail": "11 CSP hash matches inline script"},
-    {"id": "drop-playsinline", "edit": "remove playsinline from the video element", "must_fail": "19 playsinline on video"},
-    {"id": "drop-sync-sort", "edit": "remove res.ok.sort(...) from the sync handler", "must_fail": "26 sync applies natural sort"},
-    {"id": "break-safe-guard", "edit": "in safe(), replace the backslash guard indexOf('\\') with indexOf('') — the exact transcription defect both v2.1.1 independent runs shipped; it makes safe() return false for every name, so Sync rejects every file", "must_fail": "15 sync validates name + type"}
+    {"id": "rename-row", "edit": "change one data-name attribute (scripts/mutate.py rewrites the first row's data-name value by exact source-byte match)", "must_fail": "25 name matches href"},
+    {"id": "sink-direct", "edit": "inject document.body.innerHTML='' (mutate.py inserts the exact statement after 'use strict')", "must_fail": "08 no HTML-injection sinks"},
+    {"id": "sink-compound", "edit": "inject document.body.innerHTML+='' (mutate.py inserts the exact statement after 'use strict')", "must_fail": "08 no HTML-injection sinks"},
+    {"id": "script-edit", "edit": "append any statement to the inline script without rebuilding (mutate.py appends window.__mut=1; before </script>)", "must_fail": "11 CSP hash matches inline script"},
+    {"id": "drop-playsinline", "edit": "remove playsinline from the video element (mutate.py removes the exact attribute bytes)", "must_fail": "19 playsinline on video"},
+    {"id": "drop-sync-sort", "edit": "remove res.ok.sort(...) from the sync handler (mutate.py removes the exact statement bytes)", "must_fail": "26 sync applies natural sort"},
+    {"id": "break-safe-guard", "edit": "in safe(), replace the source bytes n.indexOf('\\\\')<0 — TWO backslash characters inside the quotes — with n.indexOf('')<0: the exact transcription defect both v2.1.1 independent runs shipped; it makes safe() return false for every name, so Sync rejects every file", "must_fail": "15 sync validates name + type"}
   ],
   "regression_cases": [
     {"id": "empty-inventory", "input": "[]", "expected": "builder exit 2; with --allow-empty the page verifies only with --allow-empty (#30)"},
@@ -96,6 +96,7 @@
      "expected": "without the flag: exit 1 with #08 in the failure set. With the flag: exit 0 BUT the summary line names check 08 as OVERRIDDEN (--allow-sinks; manual audit required) — never a clean ALL PASS; and the flag masks ONLY #08: any other failing check still yields exit 1"}
   ],
   "conventions": {
+    "mutation_runner": "scripts/mutate.py applies every case by exact source-byte match and exits 2 when the target bytes are absent or ambiguous — a mutation can never silently no-op (the v2.2 audit's vacuous-verification hole); scripts/run_pipeline.py chains it with fetch/build/verify/fixture as one gate",
     "must_fail_semantics": "inclusion, not exactness — the named check must be among the failed checks; a mutation may additionally trip others (e.g. drop-sync-sort trips #11 AND #26; any script edit also breaks the #11 CSP hash)",
     "regression_runner": "scripts/fixtures/run_lfs_regression.py executes the lfs-* cases end-to-end against a local stand-in host (see references/platform-facts.md)",
     "fixture_note": "fixture inventory sizes are the logical git blob sizes; the 'full' server mode pads the wire body past 1 KB only to prove the bounded read",
