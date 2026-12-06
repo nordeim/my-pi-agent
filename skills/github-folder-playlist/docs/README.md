@@ -18,6 +18,10 @@ loads them):
 - `v2.3_suggested_patching_plan.md` — the v2.3 audit (check-08 false positive, restricted-Python contingency, partial-tree fetch, tiny-media guidance)
 - `v2.3_test_execution.md` — the relax7 execution run against v2.3.0 (hand-replicated under restricted Python; its baked list holds 48 rows while the badge claims 62 — the hand-assembly hazard, live)
 - `v2.3.1_patching_plan_validation_report.md` — executed validation record of the v2.3 plan (three documentation suggestions applied; the regex suggestion rejected by execution — already remediated in 2.2.0 and strictly stronger than the proposed replacement)
+- `v2.3.1_test_execution_1.md`, `v2.3.1_test_execution_2.md` — the two relax8 execution runs against v2.3.1 (all gates green both times; the lossy-channel and split-egress hazards predicted by the skill materialized in both runs and were neutralized by design)
+- `v2.3.1_suggested_patching_plan_1.md` — findings F1–F10 (bootstrap, budget accounting, coverage wording, fixture prose, MiB badge, discoverability, CSP relaxations)
+- `v2.3.1_suggested_patching_plan_2.md` — the second independent evaluation (quick-start, `--skip-mutations`, preflight UX, fetch helper)
+- `v2.4.0_patching_plan_validation_report.md` — executed validation record of the two v2.3.1 plans (bootstrap.py shipped as the Phase 0 gate; MiB relabel in full P8 lockstep; F8 found already implemented; F9 rejected as intentional redundancy; all other items applied)
 
 Superseded material (the 78 KB v2.0 patching plan, alternate-model transcript, session
 logs, sample artifact) was moved out of the installable tree to

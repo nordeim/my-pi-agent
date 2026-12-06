@@ -26,6 +26,11 @@
 Unauthenticated API: 60 requests/hour/IP. The raw host is not an API and is not a CDN; treat
 bulk hotlinking as abuse-prone rather than "unlimited".
 
+Size units: the page's badge and per-row sizes are **MiB** (2^20 bytes, `1048576`),
+labelled as such — 2162.9 MiB for 2,268,000,793 bytes (2268.0 decimal MB). The builder
+and the template's `mb()` compute the same value in lockstep (P8); do not change the
+unit label on one side only.
+
 ## Raw-host headers and why playback works
 
 ```
@@ -154,7 +159,11 @@ specified; a `KNOWN-GAP` line is an expected deviation with a tracked finding.
 | L6 no --lfs-check | 3 | 1 (#27) | unprobed suspect = unknown (F15), exit 3 |
 | L8 Range ignored | 0 | 0 | Python read bounded to 128 B |
 | L9 1023/1024 | 0 | 0 | gate boundary exact |
+| L10 mixed folder | 0 | 0 | non-media listed too; natural order av1 < av2 < av10 (P7/P8) |
 | L11 error object | 2 | — | shape guard |
+| L12 hang (--slow only) | 3 | 1 (#27) | timeout resolves to named unknown, never a guess |
+
+L7 is retired (no case carries that id); 11 cases total, L12 included only with `--slow`.
 
 Still deferred: the browser `head()` bounded read and real GitHub LFS behaviour.
 

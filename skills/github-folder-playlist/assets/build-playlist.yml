@@ -1,4 +1,4 @@
-# build-playlist.yml — GitHub Actions template for github-folder-playlist (v2.3.0)
+# build-playlist.yml — GitHub Actions template for github-folder-playlist (v2.4.0)
 #
 # What it does: fetches the pinned skill files (byte-exact, checksum-verified),
 # rebuilds the self-contained playlist page, runs the 30-check verifier (must
@@ -51,6 +51,9 @@ env:
   SKILL_REF: main           # tag / commit SHA / branch of nordeim/my-pi-agent
   FETCH_INVENTORY: "false"  # "true" = refresh inventory.json from the API each run
   FETCH_TOKEN: "GITHUB_TOKEN"  # name of a runtime env var with a token, or "" for anonymous
+  SKIP_MUTATIONS: "false"    # "true" = skip the 7-case mutation gate (explicit,
+                             # loudly-disclosed opt-out for high-frequency CI;
+                             # local validation runs should keep the gate)
 
 jobs:
   build:
@@ -91,7 +94,12 @@ jobs:
           python verify.py "${PAGE}" "${PAGE}.inventory.json"   # exit 0 = ALL PASS
 
       - name: Mutation gate (each of the 7 cases must trip its named check)
+        if: env.SKIP_MUTATIONS != 'true'
         run: python scripts/mutate.py --page "${PAGE}" --inventory "${PAGE}.inventory.json" --all
+
+      - name: Mutation gate skipped (disclosed — never silent)
+        if: env.SKIP_MUTATIONS == 'true'
+        run: echo 'MUTATIONS SKIPPED (SKIP_MUTATIONS=true) — disclosed validation hole; the 30-check verify and LFS fixture gates still run.'
 
       - name: Offline LFS fixture gate
         working-directory: ${{ runner.temp }}

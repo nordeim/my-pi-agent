@@ -12,13 +12,15 @@ stage's full output.
 Usage:
   python scripts/run_pipeline.py --repo OWNER/REPO --ref main --path media/clips
       [--out player.html] [--title T] [--date YYYY-MM-DD]
-      [--inventory existing.json] [--token-env NAME]
+      [--inventory existing.json] [--token-env NAME] [--skip-mutations]
 
 --inventory reuses an existing Contents/Trees listing instead of fetching
 (the split-egress case: enumerate out-of-band, then let this run every gate).
 --token-env is passed through to fetch_inventory.py (runtime-only token env
-name; never written anywhere). Artifacts land next to --out: the page, its
-resolved sidecar and inventory.json.
+name; never written anywhere). --skip-mutations is the one disclosed CI
+opt-out of the mutation gate (v2.3.1 audit): the skip is printed loudly,
+never silent — local validation runs should keep the gate. Artifacts land
+next to --out: the page, its resolved sidecar and inventory.json.
 
 Exit 0 = every gate green | 1 = a gate failed (stage output printed) |
 2 = usage/setup error. Standard library only.
@@ -56,6 +58,9 @@ def main():
     ap.add_argument("--token-env", metavar="NAME",
                     help="runtime-only token environment variable name, passed "
                          "through to fetch_inventory.py (e.g. GITHUB_TOKEN in CI)")
+    ap.add_argument("--skip-mutations", action="store_true",
+                    help="disclosed opt-out of the mutation gate (CI-only; the "
+                         "skip is printed loudly, never silent)")
     a = ap.parse_args()
     out = Path(a.out)
     if str(out.parent) not in ("", "."):
@@ -90,16 +95,21 @@ def main():
 
     if not stage(3, total, "verify", [sys.executable, SCRIPTS / "verify.py", out, side]):
         return 1
-    if not stage(4, total, "mutations",
-                 [sys.executable, SCRIPTS / "mutate.py",
-                  "--page", out, "--inventory", side, "--all"]):
+    if a.skip_mutations:
+        print("[4/%d] mutations SKIPPED (--skip-mutations — disclosed validation "
+              "hole for CI; local validation should keep this gate)" % total)
+    elif not stage(4, total, "mutations",
+                   [sys.executable, SCRIPTS / "mutate.py",
+                    "--page", out, "--inventory", side, "--all"]):
         return 1
     with tempfile.TemporaryDirectory() as td:   # fixture scratch stays out of the tree
         if not stage(5, total, "fixture",
                     [sys.executable, SCRIPTS / "fixtures" / "run_lfs_regression.py"],
                     cwd=td):
             return 1
-    print("PIPELINE OK: all 5 gates green -> %s (+ %s)" % (out, side))
+    print("PIPELINE OK: all gates green%s -> %s (+ %s)"
+          % (" (mutations SKIPPED by --skip-mutations — disclosed)"
+             if a.skip_mutations else "", out, side))
     return 0
 
 

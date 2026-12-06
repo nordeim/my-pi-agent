@@ -142,7 +142,7 @@ def main():
         if rm:
             tag += '<span class="tag">%sp</span>' % rm.group(1)
         rows.append('<li class="item" data-name="%s" data-size="%d"><a class="%s" href="%s"%s>%s</a>%s'
-                    '<span class="meta">%.1f MB</span></li>'
+                    '<span class="meta">%.1f MiB</span></li>'
                     % (n, f["size"], cls, url, extra, n, tag, f["size"] / 1048576))
     tpl = Path(a.template).read_text(encoding="utf-8")
     total = sum(f["size"] for f in files)
@@ -158,7 +158,7 @@ def main():
     doc = (tpl.replace("{{SCRIPT_SRC}}", "'sha256-%s'" % digest)
               .replace("{{TITLE}}", title)
               .replace("{{DATE}}", date).replace("{{FOOTER}}", footer)
-              .replace("{{COUNT}}", "%d files &middot; %.1f MB" % (len(files), total / 1048576))
+              .replace("{{COUNT}}", "%d files &middot; %.1f MiB" % (len(files), total / 1048576))
               .replace("{{CONFIG}}", json.dumps(cfg, ensure_ascii=False)
                        .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
               .replace("{{ROWS}}", "\n".join(rows)))

@@ -66,9 +66,16 @@ def probe(url, n):
                    "x_content_type_options": r.headers.get("X-Content-Type-Options", ""),
                    "container": kind(body)}
     except HTTPError as exc:
-        return {"url": url, "error": "HTTP %d" % exc.code}
+        return {"url": url, "error": "HTTP %d" % exc.code,
+                "hint": "genuine HTTP failure — file missing, wrong ref/branch, "
+                        "or wrong path. This is not a deferrable check."}
     except (URLError, OSError) as exc:
-        return {"url": url, "error": str(exc)}
+        return {"url": url, "error": str(exc),
+                "hint": "host unreachable from THIS environment — split egress "
+                        "is normal: defer only this host's header/Range/container "
+                        "checks (run them in a browser via the page's Test "
+                        "playback button, or the pre-flight commands); the built "
+                        "page itself remains valid."}
     notes = [NOTES[rec["container"]]]
     if "attachment" in rec["content_disposition"].lower():
         notes.append("Content-Disposition: attachment — top-level link clicks download; "
@@ -97,6 +104,10 @@ def main():
     if failed:
         print("PREFLIGHT: %d/%d probe(s) failed: %s" % (len(failed), len(results),
               ", ".join(failed)), file=sys.stderr)
+        print("Split-egress guidance (SKILL.md Phase 1): name the unreachable "
+              "host, defer ONLY its header/Range/container checks — never the "
+              "whole verification — and hand those rows to the browser matrix. "
+              "A build whose other gates passed remains valid.", file=sys.stderr)
         return 1
     return 0
 

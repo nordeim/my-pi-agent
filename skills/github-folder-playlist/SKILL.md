@@ -4,10 +4,10 @@ description: Builds one self-contained HTML file that lists every file in a publ
 license: MIT
 compatibility: Requires outbound HTTPS to api.github.com, raw.githubusercontent.com and media.githubusercontent.com. Bundled scripts need Python 3.8+ (standard library only).
 metadata:
-  version: "2.3.1"
+  version: "2.4.0"
   author: "OpenClaw skill collection"
   tags: "github, html, video, audio, streaming, autoplay, playlist, csp, zero-dependency"
-  last-verified: "2026-12-05"
+  last-verified: "2026-12-06"
   supersedes: "github-folder-media-player"
 ---
 
@@ -21,9 +21,10 @@ github-folder-playlist/
 │   ├── platform-facts.md         # endpoints, headers, codec matrix, autoplay, matrix
 │   └── troubleshooting.md        # pitfalls, decision trees, anti-patterns, related skills
 ├── assets/
-│   ├── player-template.html   # reference implementation (219 lines)
+│   ├── player-template.html   # reference implementation (edit + rebuild; never hand-inline)
 │   └── build-playlist.yml     # GitHub Actions: checksummed fetch → build → verify → mutation/fixture gates
 ├── scripts/
+│   ├── bootstrap.py               # Phase 0: fetch this skill byte-exact (manifest-first, resumable)
 │   ├── fetch_inventory.py        # API → inventory.json, Trees fallback, shape-validated
 │   ├── build_player.py           # inventory → player.html + resolved sidecar, CSP hash
 │   ├── verify.py                 # 30 static checks, exit-coded
@@ -37,6 +38,20 @@ github-folder-playlist/
 
 Turn a public GitHub folder URL into one dependency-free HTML page: every file is a real
 clickable link, and one plain left-click streams the media in-page with sound.
+
+**Quick start** (full rationale and contingencies below):
+
+```bash
+# Phase 0 — fetch this skill byte-exact (manifest-first, resumable, raw→API fallback)
+python scripts/bootstrap.py --repo nordeim/my-pi-agent --ref <commit-sha>
+# Phases 1–6 — every gate in one command (fetch → build → verify → mutations → fixture)
+python scripts/run_pipeline.py --repo {owner}/{repo} --ref {ref} --path {path}
+```
+
+Common disclosed overrides — never defaults: `--inventory existing.json` (split egress
+or API rate limit), `--allow-unknown-lfs`, `--allow-truncated`, `--skip-mutations`
+(CI only; the skip is printed loudly). Artifacts land next to `--out` in the current
+directory: the page, its resolved sidecar `player.html.inventory.json`, and `inventory.json`.
 
 ## 1. Scope and routing
 
@@ -61,7 +76,7 @@ only; no credentials in any artifact. Present only content the user may distribu
 | P3 | Fail loud, fail specific — named status for codec, network and autoplay failures; an unverified LFS probe is a **build failure**, never a silent guess |
 | P4 | Zero runtime dependencies — one file, no CDN, no framework, no build step for the user |
 | P5 | Baked + refreshable — list embedded at build time, re-readable from the API on demand |
-| P6 | CSP-locked — four GitHub hosts only, hashed inline script, no `unsafe-eval` |
+| P6 | CSP-locked — four GitHub hosts only, hashed inline script, no `unsafe-eval`; two accepted relaxations: `style-src 'unsafe-inline'` (in-file CSS) and `img-src data:` (inline favicon) |
 | P7 | Honest inventory — **all** files listed; media plays, non-media opens in a new tab; any skipped name is reported |
 | P8 | Baked/synced parity — the builder's rows and the template's `row()` render identically (URL, classes, badges) and sort identically (Python `natkey` ↔ JS `nk`/`cmp`) |
 
@@ -88,7 +103,8 @@ only; no credentials in any artifact. Present only content the user may distribu
 **Path selection first (P1).** If your environment can run Python, run every gate with one
 command — `python scripts/run_pipeline.py --repo {owner}/{repo} --ref {ref} --path {path}`
 — fetch → build → verify → the 7 mutations → the offline LFS fixture, stopping at the first
-failure, so no gate can be skipped or hand-faked. If Python is unavailable, use the CI
+failure, so no gate can be skipped silently or hand-faked (`--skip-mutations` is the one
+loud, disclosed CI opt-out). If Python is unavailable, use the CI
 route (`assets/build-playlist.yml`) instead; if it is merely *restricted* (transient
 execution errors, not absence), retry the command, then use the CI route — Phase 4's
 hand-replication contingency is the last resort. **Never hand-build the page or hand-copy
@@ -96,9 +112,12 @@ the template script** (Phase 6 documents the two v2.1.1 runs that did and shippe
 **Fetch the complete skill tree before Phase 1** — every file in the diagram above,
 including `references/` and `assets/`, never a subset deferred until "needed": the v2.3
 run that started from `SKILL.md` + `scripts/` alone could not execute Phase 5's browser
-matrix or cite the codec facts it needed. Fetch the files byte-exact and verify
+matrix or cite the codec facts it needed. `scripts/bootstrap.py` runs that fetch and its
+verification as one resumable, exit-coded command; fetch the files byte-exact and verify
 `checksums.sha256` (see §8) before building — a lossy channel that renders instead of
-transfers bytes is the other way this skill ships broken.
+transfers bytes is the other way this skill ships broken. Gates require the
+manifest-covered set + `checksums.sha256`; `docs/` is optional audit provenance, and no
+gate depends on it — dropping it after a workspace wipe is not a deviation.
 
 Copy this checklist and track progress:
 
@@ -304,14 +323,22 @@ cannot be found** (that is a vacuous pass — `mutate.py` refuses it).
 - `assets/build-playlist.yml` — GitHub Actions template: drop `inventory.json` into a repo,
   the Action builds + verifies + commits the page with the pinned scripts (no local Python needed).
 - `scripts/fetch_inventory.py`, `scripts/build_player.py`, `scripts/verify.py` — run, do not read into context.
+- `scripts/bootstrap.py` — Phase 0 fetcher (v2.3.1 audit F1): manifest-first (the manifest
+  IS the covered-file list), resumable (verified files are never re-fetched), raw-first
+  with a Contents-API (base64 + git blob-SHA) fallback for split-egress environments,
+  bounded per-file timeouts, and a final re-hash of every covered file. Exit-coded like
+  every other gate.
 - `scripts/run_pipeline.py` — the one-command gate chain (fetch → build → verify →
-  mutations → fixture); prefer it over hand-running the stages: it cannot skip a gate.
+  mutations → fixture); prefer it over hand-running the stages: no gate can be skipped
+  silently — `--skip-mutations` is the one loud, disclosed CI opt-out, and
+  `--inventory` reuses an existing listing (split egress / rate limit).
 - `scripts/mutate.py` — applies the seven mutation cases by exact source-byte match and
   exits non-zero when a target is missing or ambiguous, so a mutation can never silently
   no-op (the v2.2 audit's vacuous-verification hole).
 - `scripts/preflight.py` — optional build-time network probe (headers, bounded Range,
   container sniff) emitting JSON evidence; the output page stays zero-dependency.
-- `scripts/fixtures/run_lfs_regression.py` — offline LFS regression: L1–L12 exit-code matrix, run when touching LFS logic.
+- `scripts/fixtures/run_lfs_regression.py` — offline LFS regression: 11 cases (L1–L6,
+  L8–L12; L7 retired; L12 only with `--slow`), run when touching LFS logic.
 - `evals/evals.json` — trigger, output, mutation and regression cases; `must_fail` means the named check is *included* in the failure set. The seven mutation edits are inlined in Phase 5; the file adds trigger/output/regression detail.
 - `checksums.sha256` — fetch-integrity manifest; see "Fetch integrity" below.
 
@@ -324,7 +351,18 @@ manifest protects the *input*:
 - Fetch the skill by its **bytes** — Contents API (base64 body + blob SHA) or a direct
   raw.githubusercontent.com request. Never read the files through a summarizing/extractor
   channel that re-renders text: backslashes, quotes and regexes get mangled exactly where
-  it hurts (`safe()` guards, the `SINKS` regex).
+  it hurts (`safe()` guards, the `SINKS` regex). `scripts/bootstrap.py` automates exactly
+  this fetch + verification as one resumable, exit-coded command.
+- **Route budget** (the 60/hour anonymous limit is per-IP and shared by everything): raw
+  fetches cost **0** API requests — prefer raw when it is healthy; the Contents-API route
+  costs **1 per file** (~14 for this skill, plus any commits/Trees/inventory calls); a
+  Trees fallback walk adds **1 per level**; each Sync press spends another **1**. A
+  bootstrap via the API alone can spend a quarter of the quota before the build starts —
+  switch to the API only when raw is blocked or resetting (split egress).
+- Manual route (no scripting available): `git clone --quiet https://github.com/{owner}/{repo}.git`,
+  `git -C {repo} checkout {SKILL_REF}`, then `sha256sum -c checksums.sha256` from the skill
+  root — a pinned clone carries the committed bytes, and the checksum check catches any
+  smudge-filter or line-ending surprise.
 - Fetch the **whole tree, not a subset** — SKILL.md, `scripts/`, `assets/`, `references/`,
   `evals/` and `checksums.sha256` itself, up front: the v2.3 run that fetched only
   `SKILL.md` and `scripts/` starved Phase 5's browser matrix and the codec matrix of their
