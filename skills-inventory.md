@@ -1,7 +1,7 @@
 # Skills Inventory — my-pi-agent
 
-> Generated 2026-12-05 by `tools/skills_docs.py` from a live scan (`tools/skills_audit.py`). **Consistent with `skills/skills-catalog.md`.**
-> **345 valid skills** (each in its own folder with a spec- and Claude-compliant `SKILL.md`), 92 unique bundled sub-skills merged from 138 copies, 7 excluded folders.
+> Generated 2026-12-08 by `tools/skills_docs.py` from a live scan (`tools/skills_audit.py`). **Consistent with `skills/skills-catalog.md`.**
+> **346 valid skills** (each in its own folder with a spec- and Claude-compliant `SKILL.md`), 92 unique bundled sub-skills merged from 138 copies, 7 excluded folders.
 
 ---
 
@@ -23,7 +23,7 @@
 5. **Testing, QA & Performance** — 39 skills — [jump](#5-testing-qa--performance)
 6. **Code Quality, Security & Architecture** — 54 skills — [jump](#6-code-quality-security--architecture)
 7. **Planning, Workflow & Project Management** — 54 skills — [jump](#7-planning-workflow--project-management)
-8. **Documentation & Content Creation** — 38 skills — [jump](#8-documentation--content-creation)
+8. **Documentation & Content Creation** — 39 skills — [jump](#8-documentation--content-creation)
 9. **Career, Learning & Personal Development** — 13 skills — [jump](#9-career-learning--personal-development)
 10. **DevOps, Infrastructure & External Integrations** — 17 skills — [jump](#10-devops-infrastructure--external-integrations)
 
@@ -3148,7 +3148,7 @@
 
 ## 8. Documentation & Content Creation
 
-> **38 skills** in this category.
+> **39 skills** in this category.
 
 ### `agents-md`
 
@@ -3174,6 +3174,18 @@
 - **Flags**: `UNKNOWN_KEYS`
 
 > Produces institutional-grade, fact-based market research reports explaining US-listed big-tech stock price performance and trends — earnings reactions, guidance shocks, AI-narrative repricing, drawdowns and rallies — for companies such as GOOGL, MSFT, META, AMZN, AAPL, NVDA, TSLA. Use when asked why a stock moved, to run a root-cause analysis (RCA) on a price event, or to build a source-cited, evidence-based stock research report or multi-page deck. The full-pipeline skill of the big-tech research family: nine-lens hypothesis tree, GAAP bridge, machine-checked fact base, numeric + render + accessibility audits with consensus/epistemic/waterfall/mandate/temporal/snapshot schema gates, source-snapshot verification, SHA-256 provenance sealing, and --json CI output. For a lighter single-file post-earnings note use big-tech-earnings-postmortem; for a quantified single-note with segment deep-dive use bigtech-equity-research. Enforces primary-source verification, confidence labels, and audit gates before delivery.
+
+### `anydoc-document-conversion`
+
+- **Path**: `skills/anydoc-document-conversion`
+- **SKILL.md**: [`skills/anydoc-document-conversion/SKILL.md`](/skills/anydoc-document-conversion/SKILL.md)
+- **Title**: Convert documents to Markdown with anydoc
+- **Files**: 1
+- **Structure**: flat
+- **License**: MIT
+- **Author**: z.ai
+
+> Convert Word, PowerPoint, Excel, OpenDocument, RTF, EPUB, CSV, and PDF files to GitHub-Flavored Markdown using the anydoc tool (Rust, local, millisecond conversions). Use when a task needs the text, tables, lists, or structure of an office document you cannot read directly. Covers sandbox installation (npx, npm, prebuilt GitHub-release binaries, pip), CLI recipes, Node and Python APIs, format detection, error handling, and scanned-PDF OCR.
 
 ### `big-tech-earnings-postmortem`
 
@@ -3762,11 +3774,11 @@
 - **Path**: `skills/github-folder-playlist`
 - **SKILL.md**: [`skills/github-folder-playlist/SKILL.md`](/skills/github-folder-playlist/SKILL.md)
 - **Title**: GitHub Folder Playlist
-- **Files**: 23
+- **Files**: 40
 - **Structure**: assets, references, scripts
 - **License**: MIT
 - **Author**: OpenClaw skill collection
-- **Version**: 2.2.0
+- **Version**: 2.4.0
 
 > Builds one self-contained HTML file that lists every file in a public GitHub repository folder as clickable links and streams the selected video or audio in-page on click with sound in Chrome and compatible browsers. Use when the user gives a github.com folder URL (owner/repo/tree/ref/path) and asks for a player, playlist, gallery or index page that plays the folder's media without downloads, or reports that raw.githubusercontent.com downloads instead of playing. Covers GitHub API enumeration, Git LFS pointers, large folders, raw-host MIME and Content-Disposition quirks, autoplay policy, codec compatibility, CSP hardening and verification. Not for private repos, HLS/DASH, transcoding or Markdown embedding.
 
@@ -4094,7 +4106,7 @@ A folder is indexed only if `skills/<folder>/SKILL.md` exists and passes both ru
 
 Spec deviations that Claude Code accepts are *warnings*, not exclusions (YAML-list `allowed-tools`, non-string `metadata` values, non-spec top-level keys such as `author`/`version`, bodies over 500 lines). Warning counts across indexed skills: `ALLOWED_TOOLS_LIST` x32, `BODY_LENGTH` x104, `METADATA_NON_STRING` x17, `UNKNOWN_KEYS` x133.
 
-Result: **345 valid top-level skills** of 352 folders with a `SKILL.md`; 7 excluded; 22 grouping folders; 125 nested `SKILL.md` files inside valid skills are parts of those skills and are not indexed separately.
+Result: **346 valid top-level skills** of 353 folders with a `SKILL.md`; 7 excluded; 22 grouping folders; 125 nested `SKILL.md` files inside valid skills are parts of those skills and are not indexed separately.
 
 ### Excluded: top-level folders with an invalid `SKILL.md` (7)
 
