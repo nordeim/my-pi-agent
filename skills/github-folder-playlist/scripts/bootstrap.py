@@ -19,8 +19,10 @@ Usage:
       [--timeout SECONDS] [--prefer-api] [--force]
 
 --ref accepts a commit SHA (pin it: caching layers can serve stale refs) or a
-branch/tag name. --dest defaults to this script's own skill root, so the
-usual invocation verifies and heals the tree you are standing in — including
+branch/tag name — a loud warning is printed whenever --ref is not a 40-hex
+commit SHA (the stale-mirror risk the skill documents). --dest defaults to
+this script's own skill root, so the usual invocation verifies and heals the
+tree you are standing in — including
 bootstrap.py itself, which the manifest covers like every other file; point
 --dest at an empty directory to land a fresh copy. --prefer-api goes straight
 to the Contents API; it spends 1 API request per file (~14 for this skill)
@@ -34,7 +36,7 @@ Exit 0 = every manifest-covered file present and sha256-verified |
 2 = usage or manifest error. Never "repair" a mismatched file by hand —
 re-run bootstrap.py or re-clone the repo at the pinned ref.
 """
-import argparse, base64, hashlib, json, os, sys
+import argparse, base64, hashlib, json, os, re, sys
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -170,6 +172,13 @@ def main():
                   file=sys.stderr)
             return 2
     router = Router(a.repo, a.ref, a.skill_path, a.timeout, token, a.prefer_api)
+
+    # v2.4.0 audit L3: an unpinned ref can be served stale by caching layers —
+    # warn loudly instead of refusing, so CI workflows tracking a branch still run.
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", a.ref):
+        print("WARNING: --ref %r is not a 40-hex commit SHA. Branch/tag refs can be"
+              " served stale by caching layers; pin the exact commit SHA for"
+              " byte-reproducible fetches." % a.ref, file=sys.stderr)
 
     # Phase A: the manifest itself (raw -> API fallback), then parse it.
     try:

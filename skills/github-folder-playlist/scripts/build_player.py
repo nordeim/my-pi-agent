@@ -93,7 +93,12 @@ def main():
     ap.add_argument("--ref", required=True); ap.add_argument("--path", default="")
     ap.add_argument("--template", default="assets/player-template.html")
     ap.add_argument("--out", default="player.html"); ap.add_argument("--lfs-check", action="store_true")
-    ap.add_argument("--inventory-out"); ap.add_argument("--title"); ap.add_argument("--date")
+    ap.add_argument("--inventory-out")
+    ap.add_argument("--title",
+                    help="page <h1>/<title> text; the template appends a '\u00b7 playlist' "
+                         "suffix after it - do not end your title with 'playlist' yourself "
+                         "(a 'relax10 playlist' title renders as 'relax10 playlist \u00b7 playlist')")
+    ap.add_argument("--date")
     ap.add_argument("--footer")
     for fl in ("allow-empty", "allow-unknown-lfs", "allow-truncated"):
         ap.add_argument("--" + fl, action="store_true")
@@ -151,11 +156,21 @@ def main():
     footer = a.footer or DEFAULT_FOOTER % (html.escape(a.repo), html.escape(a.ref), date)
     if "{{" in title or "{{" in footer or "{{" in date:
         print("ERROR: title/footer/date must not contain placeholder markers", file=sys.stderr); return 2
-    # Hash from the template script (it holds no placeholders); ROWS is substituted LAST so a
-    # filename such as {{SCRIPT_SRC}}.mp4 can never be re-substituted.
+    # Hashes from the template's two inline scripts (neither holds placeholders); ROWS is
+    # substituted LAST so a filename such as {{SCRIPT_SRC}}.mp4 can never be re-substituted.
+    # The integrity sentinel gets its own CSP hash (v2.4.0 audit M2): the last-mile
+    # runtime check needs BOTH inline scripts allow-listed, and verify check 11 asserts
+    # every inline script's hash is present.
     script = tpl.split("<script>")[1].split("</script>")[0]
+    sentm = re.search(r'<script id="integrity">(.*?)</script>', tpl, re.S)
+    if not sentm:
+        print("ERROR: template lacks the integrity sentinel script "
+              "(<script id=\"integrity\">) - template/builder lockstep break", file=sys.stderr)
+        return 2
+    sentinel = sentm.group(1)
     digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode()
-    doc = (tpl.replace("{{SCRIPT_SRC}}", "'sha256-%s'" % digest)
+    sent_digest = base64.b64encode(hashlib.sha256(sentinel.encode("utf-8")).digest()).decode()
+    doc = (tpl.replace("{{SCRIPT_SRC}}", "'sha256-%s' 'sha256-%s'" % (digest, sent_digest))
               .replace("{{TITLE}}", title)
               .replace("{{DATE}}", date).replace("{{FOOTER}}", footer)
               .replace("{{COUNT}}", "%d files &middot; %.1f MiB" % (len(files), total / 1048576))
@@ -163,6 +178,7 @@ def main():
                        .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
               .replace("{{ROWS}}", "\n".join(rows)))
     Path(a.out).write_text(doc, encoding="utf-8")
+    artifact_sha = hashlib.sha256(doc.encode("utf-8")).hexdigest()
     inv_out = a.inventory_out or (a.out + ".inventory.json")
     Path(inv_out).write_text(json.dumps({
         "schema": RESOLVED, "generated": date, "repo": a.repo, "ref": a.ref, "path": path,
@@ -181,7 +197,9 @@ def main():
                       "lfs_files": [f["name"] for f in files if f["lfs"] is True],
                       "lfs_probe_failed": unknown, "bytes": total, "skipped": skipped,
                       "duplicates": [v for v in shas.values() if len(v) > 1],
-                      "script_sha256": digest}, indent=1))
+                      "script_sha256": digest, "sentinel_sha256": sent_digest,
+                      "artifact_sha256": artifact_sha,
+                      "artifact_bytes": len(doc.encode("utf-8"))}, indent=1))
     return 3 if unknown and not a.allow_unknown_lfs else 0
 
 

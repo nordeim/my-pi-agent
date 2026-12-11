@@ -22,6 +22,10 @@ loads them):
 - `v2.3.1_suggested_patching_plan_1.md` — findings F1–F10 (bootstrap, budget accounting, coverage wording, fixture prose, MiB badge, discoverability, CSP relaxations)
 - `v2.3.1_suggested_patching_plan_2.md` — the second independent evaluation (quick-start, `--skip-mutations`, preflight UX, fetch helper)
 - `v2.4.0_patching_plan_validation_report.md` — executed validation record of the two v2.3.1 plans (bootstrap.py shipped as the Phase 0 gate; MiB relabel in full P8 lockstep; F8 found already implemented; F9 rejected as intentional redundancy; all other items applied)
+- `v2.4.0_test_execution_1.md`, `v2.4.0_test_execution_2.md` — the two relax10 execution runs against v2.4.0 (gates green both times; the ephemeral-sandbox and last-mile hazards materialized and were improvised around — those improvises became v2.5.0 features)
+- `v2.4.0_suggested_patching_plan_1.md` — findings F1–F9 (ephemeral recipe, artifact digest mandate, title suffix, silent sources, Blobs-API codec route, sampling strategy, mutation-7 prose fragility, per-family gaps, run-vs-read wording)
+- `v2.4.0_suggested_patching_plan_2.md` — findings M1/M2/L1–L6/I1–I2 (sync 1,000-cap guard, last-mile delivery + integrity sentinel, unpinned-ref warning, constrained runners, focus-not-obscured, ETag future note)
+- `v2.5.0_patching_plan_validation_report.md` — executed validation record of the two v2.4.0 plans (sync cap guard + checks 31/32 + mutations 8/9; artifact digest in the builder report and output contract; runtime integrity sentinel; ephemeral-sandbox recipe; per-family gaps; F7's suggested wording corrected against mutate.py's authoritative bytes; I1 deferred by its own precondition)
 
 Superseded material (the 78 KB v2.0 patching plan, alternate-model transcript, session
 logs, sample artifact) was moved out of the installable tree to

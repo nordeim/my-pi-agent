@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the skill's seven mutation cases by exact source-byte match.
+"""Apply the skill's nine mutation cases by exact source-byte match.
 
 Closes the v2.2 audit's silent no-op hole (P1): the break-safe-guard mutation
 expressed in prose ("replace indexOf('\\') with indexOf('')") collapses to the
@@ -45,6 +45,15 @@ CASES = [
     ("drop-sync-sort", "res.ok.sort(function(x,y){return cmp(x.name,y.name);});",
      "", "26"),
     ("break-safe-guard", r"n.indexOf('\\')<0", r"n.indexOf('')<0", "15"),
+    ("drop-sync-cap",
+     " if(d.length>=1000)throw new Error('listing hit the Contents API 1,000-entry cap"
+     " - rebuild required');\n", "", "31"),
+    ("drop-sentinel",
+     '<script id="integrity">\n\'use strict\';\n'
+     'window.__gfp||function(){var s=document.getElementById(\'status\');if(s)'
+     '{s.className=\'warn\';s.textContent=\'Script failed integrity - the saved copy may '
+     'be corrupted in transit; rebuild or re-copy it.\';}}();\n</script>\n',
+     "", "32"),
 ]
 BY_ID = {c[0]: c for c in CASES}   # id -> (find, replacement, named check)
 
@@ -83,7 +92,7 @@ def main():
     ap.add_argument("--case", choices=[c[0] for c in CASES])
     ap.add_argument("--inventory", help="sidecar (or inventory) to verify the mutant against")
     ap.add_argument("--all", dest="run_all", action="store_true",
-                    help="run all seven cases and verify each (requires --inventory)")
+                    help="run all nine cases and verify each (requires --inventory)")
     a = ap.parse_args()
     if (a.run_all and (a.case or a.out)) or (not a.run_all and not (a.case and a.out)):
         print("ERROR: give either --all, or --case NAME --out FILE", file=sys.stderr)
@@ -119,8 +128,8 @@ def main():
                                                check, "TRIPPED" if hit else "NOT TRIPPED"))
                 if not hit:
                     holes.append(cid)
-        print("RESULT: %d/7 applied, %d/7 named checks tripped%s"
-              % (7 - len(refused), 7 - len(holes + refused),
+        print("RESULT: %d/9 applied, %d/9 named checks tripped%s"
+              % (9 - len(refused), 9 - len(holes + refused),
                  "" if not (refused or holes) else " — %s" % ", ".join(refused + holes)))
         if refused:
             return 2          # harness/lockstep breakage: a target is gone

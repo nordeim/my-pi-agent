@@ -3,6 +3,7 @@
 ## Contents
 - Pitfalls and fixes
 - Decision trees
+- Ephemeral sandboxes and short-budget runners
 - Hosting alternatives
 - Related skills
 
@@ -36,6 +37,9 @@
 | Sync hangs | No timeout | `AbortController` + 10 s abort |
 | `av10` sorts before `av2` | Lexicographic sort | Natural key with digit-run splitting |
 | Probe reports `html` | Wrong ref/path, or file deleted | Re-enumerate; check the branch |
+| Sync refuses: "listing hit the Contents API 1,000-entry cap" | The folder grew past the 1,000-entry Contents cap between build and Sync — the guard refuses instead of silently truncating (verify #31) | Rebuild with `fetch_inventory.py` (its Trees walk has no cap) and re-deliver |
+| Status shows "Script failed integrity …" at load | The saved copy's inline script was corrupted in transit (CSP hash no longer matches, JS died silently) | Re-save the file and check its SHA-256 against the published digest, or rebuild — the sentinel names the defect the baked rows cannot |
+| A filename containing a backslash is skipped and reported | `safe()`/`safe_name()` reject `\\` deliberately (GitHub permits it, but it is the Windows path separator and a cross-platform hazard) | Deliberate skip-and-report (P7-honest); percent-encoding backslashes instead is a possible future change, not today's behavior |
 
 ## Decision trees
 
@@ -76,6 +80,30 @@ NotSupportedError → codec guidance + Download
 other             → named status, never silent
 ```
 
+## Ephemeral sandboxes and short-budget runners
+
+Sandboxes that wipe the workspace between calls, recycle workers mid-run, or cap each
+execution at ~20 s are normal operating conditions for this skill (both v2.4.0 runs ran in
+one). The recipe:
+
+- **Build and emit in one call.** Run the stages back-to-back — or `run_pipeline.py` when
+  it fits the cap — and emit the artifact, or at least its SHA-256 and byte count, to the
+  durable transcript immediately after the build. Bytes that only ever existed inside the
+  sandbox die with the worker.
+- **The deterministic rebuild is the recovery primitive.** After a wipe, re-run the same
+  commands with the same `--date` and assert the rebuilt page's SHA-256 is byte-identical to
+  the published one before re-delivering. Recovery is a hash comparison, not a hope.
+- **A wiped tree costs quota.** Re-bootstrapping the skill spends ~14 API requests on the
+  Contents route (0 via raw when raw is healthy — prefer it); cache the verified tree or the
+  inventory outside ephemeral storage where possible (`--inventory` reuses a listing, and
+  `bootstrap.py` is resumable — files whose sha256 already matches are never re-fetched).
+- **Per-call caps: run the stages individually.** `fetch_inventory.py`, `build_player.py`,
+  `verify.py`, `mutate.py --all` and `fixtures/run_lfs_regression.py` are separate commands
+  whose outputs land in files — a killed call loses nothing but the call itself. This is a
+  sanctioned route, not gate-skipping: every stage still runs and still gates.
+- **Name the constraints in the handoff.** Worker recycles and split egress are disclosed
+  facts, not surprises — report which checks ran where, as the v2.4.0 runs did.
+
 ## Hosting alternatives
 
 Default is the raw host — no third party. If a folder must be served with correct MIME types,
@@ -84,7 +112,7 @@ publish the media to a CDN they control. Public mirrors such as jsDelivr exist b
 media through a third party; they are out of scope by default and must be an explicit,
 disclosed user choice. To keep the page rebuilt and verified automatically — or to build
 without a local Python environment — adapt `assets/build-playlist.yml`: commit `inventory.json`
-to the media repo and the Action builds, verifies (30 checks) and commits the page.
+to the media repo and the Action builds, verifies (32 checks) and commits the page.
 
 ## Related skills — do not conflate
 

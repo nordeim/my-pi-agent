@@ -1,13 +1,13 @@
 ---
 name: github-folder-playlist
-description: Builds one self-contained HTML file that lists every file in a public GitHub repository folder as clickable links and streams the selected video or audio in-page on click with sound in Chrome and compatible browsers. Use when the user gives a github.com folder URL (owner/repo/tree/ref/path) and asks for a player, playlist, gallery or index page that plays the folder's media without downloads, or reports that raw.githubusercontent.com downloads instead of playing. Covers GitHub API enumeration, Git LFS pointers, large folders, raw-host MIME and Content-Disposition quirks, autoplay policy, codec compatibility, CSP hardening and verification. Not for private repos, HLS/DASH, transcoding or Markdown embedding.
+description: Builds one self-contained HTML file that lists every file in a public GitHub repository folder as clickable links and streams the selected video or audio in-page on click, with sound where the source has an audio track, in Chrome and compatible browsers. Use when the user gives a github.com folder URL (owner/repo/tree/ref/path) and asks for a player, playlist, gallery or index page that plays the folder's media without downloads, or reports that raw.githubusercontent.com downloads instead of playing. Covers GitHub API enumeration, Git LFS pointers, large folders, raw-host MIME and Content-Disposition quirks, autoplay policy, codec compatibility, CSP hardening and verification. Not for private repos, HLS/DASH, transcoding or Markdown embedding.
 license: MIT
 compatibility: Requires outbound HTTPS to api.github.com, raw.githubusercontent.com and media.githubusercontent.com. Bundled scripts need Python 3.8+ (standard library only).
 metadata:
-  version: "2.4.0"
+  version: "2.5.0"
   author: "OpenClaw skill collection"
   tags: "github, html, video, audio, streaming, autoplay, playlist, csp, zero-dependency"
-  last-verified: "2026-12-06"
+  last-verified: "2026-12-11"
   supersedes: "github-folder-media-player"
 ---
 
@@ -27,9 +27,9 @@ github-folder-playlist/
 │   ├── bootstrap.py               # Phase 0: fetch this skill byte-exact (manifest-first, resumable)
 │   ├── fetch_inventory.py        # API → inventory.json, Trees fallback, shape-validated
 │   ├── build_player.py           # inventory → player.html + resolved sidecar, CSP hash
-│   ├── verify.py                 # 30 static checks, exit-coded
+│   ├── verify.py                 # 32 static checks, exit-coded
 │   ├── run_pipeline.py           # one-command gate chain: fetch→build→verify→mutations→fixture
-│   ├── mutate.py                 # the 7 mutation cases as byte-exact edits; refuses silent no-ops
+│   ├── mutate.py                 # the 9 mutation cases as byte-exact edits; refuses silent no-ops
 │   ├── preflight.py              # optional bounded network probe → JSON evidence
 │   └── fixtures/
 │       └── run_lfs_regression.py # offline LFS tri-state regression (local stand-in host)
@@ -37,7 +37,8 @@ github-folder-playlist/
 ```
 
 Turn a public GitHub folder URL into one dependency-free HTML page: every file is a real
-clickable link, and one plain left-click streams the media in-page with sound.
+clickable link, and one plain left-click streams the media in-page, with sound where the
+source has an audio track.
 
 **Quick start** (full rationale and contingencies below):
 
@@ -71,7 +72,7 @@ only; no credentials in any artifact. Present only content the user may distribu
 
 | # | Invariant |
 |---|---|
-| P1 | One click, one play — left-click starts playback with sound, no second "press play" |
+| P1 | One click, one play — left-click starts playback with sound where the source has an audio track (a clip with none gets the named "no audio" status), no second "press play" |
 | P2 | Honest links — real `<a href>`, copyable, middle-clickable, useful with JS off |
 | P3 | Fail loud, fail specific — named status for codec, network and autoplay failures; an unverified LFS probe is a **build failure**, never a silent guess |
 | P4 | Zero runtime dependencies — one file, no CDN, no framework, no build step for the user |
@@ -88,7 +89,7 @@ only; no credentials in any artifact. Present only content the user may distribu
 | Media elements sniff the container and ignore `Content-Disposition`; `nosniff` blocks only script/style destinations | The same raw URLs stream inside `<video>`; do not "fix" MIME with a proxy |
 | Raw host sends `Accept-Ranges: bytes` and `Access-Control-Allow-Origin: *` | Seeking works; probe and sync work cross-origin, even from `file://` |
 | A host or proxy that **ignores `Range`** answers `200` with the whole body | A naive probe downloads the entire file (88 MB here). Require `206`, else read one chunk and cancel |
-| Contents API caps a directory at 1,000 entries | Above that use the Git Trees API; a count of exactly 1000 is suspect |
+| Contents API caps a directory at 1,000 entries | Above that use the Git Trees API; a count of exactly 1000 is suspect — and the page’s Sync guard refuses a 1,000-entry listing loudly instead of silently truncating (verify check 31) |
 | A **recursive** Trees response contains every path in the repo, and may be `truncated` | Filter to the folder prefix **and** direct children in *both* builder and verifier; prefer `fetch_inventory.py`'s non-recursive walk |
 | The Contents API returns an **object** (`{"message": …}`) on error, not an array | Iterating it yields keys → zero files → an empty page that vacuously passes set checks. Validate shape before saving or building |
 | Git LFS: raw and `download_url` return a ~130-byte pointer, not media | Detect the pointer (media files `0 < size < 1024`) and swap to `https://media.githubusercontent.com/media/{owner}/{repo}/{ref}/{path}/`; record the resolution in the sidecar |
@@ -97,12 +98,13 @@ only; no credentials in any artifact. Present only content the user may distribu
 | Python `quote()` and JS `encodeURIComponent()` differ on `!*'()` | Use `safe="!*'()"` so baked and synced URLs are byte-identical |
 | The API returns entries **lexicographically** (`av1, av10, av2`) | Sorting only at build time means the first Sync silently reorders the list (P8) |
 | Fetching the skill through a summarizing/extractor channel strips backslashes and regexes, and caches can serve stale versions | Fetch the files byte-exact and verify `checksums.sha256`; pin `SKILL_REF`; never transcribe through a rendering layer |
+| The last mile is a channel too: the HTML you hand over travels through your own transcript | Publish the whole-file SHA-256 and byte count with the page (the builder report prints them as `artifact_sha256`/`artifact_bytes`); the page carries a runtime integrity sentinel so a corrupted copy names itself |
 
 ## 4. Workflow
 
 **Path selection first (P1).** If your environment can run Python, run every gate with one
 command — `python scripts/run_pipeline.py --repo {owner}/{repo} --ref {ref} --path {path}`
-— fetch → build → verify → the 7 mutations → the offline LFS fixture, stopping at the first
+— fetch → build → verify → the 9 mutations → the offline LFS fixture, stopping at the first
 failure, so no gate can be skipped silently or hand-faked (`--skip-mutations` is the one
 loud, disclosed CI opt-out). If Python is unavailable, use the CI
 route (`assets/build-playlist.yml`) instead; if it is merely *restricted* (transient
@@ -191,6 +193,8 @@ Exit codes: **0** ok · **2** bad/empty/truncated inventory · **3** unresolved 
 
 Useful flags: `--title`, `--date YYYY-MM-DD` (byte-identical rebuilds), `--footer HTML`,
 `--inventory-out`, `--allow-empty`, `--allow-unknown-lfs`, `--allow-truncated`.
+`--title` is used verbatim; the template appends its own `· playlist` suffix to the page
+heading, so a title already ending in "playlist" renders as "… · playlist · playlist".
 Overrides are deliberate, disclosed choices — never defaults.
 
 **Known-tiny media files**: a genuinely sub-kilobyte clip (not an LFS pointer) trips the
@@ -209,6 +213,13 @@ handoff, and re-run the full verification as soon as any runner exists. Inventin
 sorting or sanitization logic breaks P8. The v2.3 run forced down this path shipped a
 48-row page badged "62 files" — the exact defect class these gates exist to catch.
 
+**Ephemeral sandboxes** (workspace wiped between calls, workers recycled mid-run, hard
+per-call time caps): follow the recipe in `references/troubleshooting.md` — build and
+emit in one call, treat the deterministic `--date` rebuild plus a SHA-256 assertion as
+the recovery primitive, emit the artifact hash to the durable transcript immediately
+after the build, and run the stages individually when a per-call cap kills the chain
+(every stage's output lands in a file, so a killed call loses nothing but the call).
+
 **Never hand-edit the inline script without rebuilding** — the CSP hash will no longer match
 and the page will run with no JavaScript. To change behaviour, edit
 `assets/player-template.html` and rebuild. **P8: any change to row rendering or ordering must
@@ -223,7 +234,7 @@ python scripts/verify.py player.html player.html.inventory.json   # exit 0 requi
 **Verify against the resolved sidecar, not the raw inventory** — the raw file has no `lfs`
 key, so a correct LFS build would false-red and a broken one could false-green. Raw
 Contents/Trees input is still accepted (`--path` required for Trees, so the folder filter
-matches the builder). 30 static checks; fix and re-run until `ALL PASS`.
+matches the builder). 32 static checks; fix and re-run until `ALL PASS`.
 
 `--allow-sinks` is the one disclosed override for check 08: the exit code becomes 0, but
 the summary must still name 08 as `OVERRIDDEN` — never a clean ALL PASS. Use it only when
@@ -240,7 +251,7 @@ mechanism):
 python scripts/mutate.py --page player.html --inventory player.html.inventory.json --all
 ```
 
-The seven mutation edits, so no extra file fetch is needed:
+The nine mutation edits, so no extra file fetch is needed:
 
 | # | Mutation | Must fail check |
 |---|---|---|
@@ -250,7 +261,9 @@ The seven mutation edits, so no extra file fetch is needed:
 | 4 | append any statement to the inline script without rebuilding | 11 CSP hash matches |
 | 5 | remove `playsinline` from the video element | 19 playsinline on video |
 | 6 | remove `res.ok.sort(...)` from the sync handler | 26 sync applies natural sort |
-| 7 | in `safe()`, replace the backslash guard `indexOf('\\')` with `indexOf('')` | 15 sync validates name + type |
+| 7 | in `safe()`, break the backslash-name guard so every name is rejected — the exact v2.1.1 hand-copy defect; `mutate.py` case `break-safe-guard` holds the authoritative bytes, so apply it with the harness, never by hand | 15 sync validates name + type |
+| 8 | remove the Sync handler's 1,000-entry cap refusal | 31 sync refuses 1,000-entry cap |
+| 9 | remove the integrity sentinel script (or the `window.__gfp=1` flag-set) from the page | 32 integrity sentinel present |
 
 Browser-matrix handoff template (condensed — full matrix in `references/platform-facts.md`):
 
@@ -276,6 +289,17 @@ If your environment cannot run Python, use the CI route instead: commit `invento
 to the media repo and adapt `assets/build-playlist.yml` — the Action builds, verifies and
 commits the page with the same pinned scripts.
 
+**Publish the artifact digest with the page (the last mile is a channel too).** The handoff
+carries the page's whole-file SHA-256 and byte count — the build report prints them as
+`artifact_sha256`/`artifact_bytes` — and the user's first check is `sha256sum {file}`. If the
+hash differs, the copy drifted: re-copy or rebuild. **Large pages**: above ~100 KB a single
+code block is risky (the v2.4.0 relax9 page already needed chunked emission) — deliver in
+numbered chunks split at line boundaries, publish each chunk's SHA-256 plus the reassembly
+command (`cat part-1 part-2 ... > {file}`), and re-hash the reassembled whole; past
+~300 KB (~1,000 rows) prefer the CI/hosting route over transcript delivery. The page itself
+carries the runtime integrity sentinel: a corrupted inline script disables JS silently, so
+the "Script failed integrity" status names the defect at load time.
+
 ## 5. Output contract
 
 Every deliverable contains these sections in order:
@@ -283,9 +307,12 @@ Every deliverable contains these sections in order:
 1. Analysis summary — count, total size, duplicates, LFS, codec status
 2. Constraint table — observation → mitigation
 3. Decision rationale — hierarchy and any deviation from D1–D8
-4. The complete HTML file — one code block, ready to save
+4. The complete HTML file — one code block, ready to save, **with its whole-file SHA-256 and
+   byte count published alongside it** (the build report prints both; see Phase 6 for the
+   chunked-delivery protocol when the page is too large for one block)
 5. Verification evidence — checks executed vs deferred
-6. Honest caveats — codec unknowns, Safari hardware, JS-off behaviour, skipped names, and
+6. Honest caveats — codec unknowns, Safari hardware, JS-off behaviour, skipped names,
+   sources without an audio track, and
    the Sync button's cost: one click spends **1 of the 60/hour unauthenticated API
    requests** (per IP) and may fail while rate-limited — the baked list survives, retry later
 7. Pre-flight commands — exact `curl`/`ffprobe` the user can run
@@ -303,7 +330,9 @@ dedupe or drop files silently; skip CSP; percent-encode only the filename; trust
 time**; **call `arrayBuffer()` on a probe response without checking for `206`**;
 **fetch or hand-copy the skill's own files through a lossy/summarizing channel** (verify
 `checksums.sha256` first; use `run_pipeline.py`); **apply a mutation whose target bytes
-cannot be found** (that is a vacuous pass — `mutate.py` refuses it).
+cannot be found** (that is a vacuous pass — `mutate.py` refuses it); **deliver the page
+without its whole-file SHA-256 and byte count** (an unverified last mile is the exact
+lossy-channel hazard the skill guards against everywhere else).
 
 ## 7. Definition of done
 
@@ -312,6 +341,8 @@ cannot be found** (that is a vacuous pass — `mutate.py` refuses it).
 - [ ] `verify.py` exits 0 **against the resolved sidecar**; browser matrix executed or honestly handed off
 - [ ] One file, hashed CSP, no injection sinks, no credentials, no third-party code
 - [ ] Baked and synced rendering/ordering identical (P8)
+- [ ] Artifact SHA-256 and byte count published in the handoff (chunked deliveries re-hashed
+      after reassembly)
 - [ ] Toolchain byte-exact: `sha256sum -c checksums.sha256` clean before the build
 - [ ] Output contract sections 1–7 present
 
@@ -322,24 +353,27 @@ cannot be found** (that is a vacuous pass — `mutate.py` refuses it).
 - `assets/player-template.html` — reference implementation. Edit and rebuild; do not inline by hand.
 - `assets/build-playlist.yml` — GitHub Actions template: drop `inventory.json` into a repo,
   the Action builds + verifies + commits the page with the pinned scripts (no local Python needed).
-- `scripts/fetch_inventory.py`, `scripts/build_player.py`, `scripts/verify.py` — run, do not read into context.
+- `scripts/fetch_inventory.py`, `scripts/build_player.py`, `scripts/verify.py` — run, do not
+  read into context (reading a script for audit or diagnosis is fine; what is forbidden is
+  hand-transcribing its logic — the v2.1.1 hand-inlines show where that ends).
 - `scripts/bootstrap.py` — Phase 0 fetcher (v2.3.1 audit F1): manifest-first (the manifest
   IS the covered-file list), resumable (verified files are never re-fetched), raw-first
   with a Contents-API (base64 + git blob-SHA) fallback for split-egress environments,
-  bounded per-file timeouts, and a final re-hash of every covered file. Exit-coded like
+  bounded per-file timeouts, a final re-hash of every covered file, and a loud warning
+  when `--ref` is not a 40-hex commit SHA (the stale-mirror risk). Exit-coded like
   every other gate.
 - `scripts/run_pipeline.py` — the one-command gate chain (fetch → build → verify →
   mutations → fixture); prefer it over hand-running the stages: no gate can be skipped
   silently — `--skip-mutations` is the one loud, disclosed CI opt-out, and
   `--inventory` reuses an existing listing (split egress / rate limit).
-- `scripts/mutate.py` — applies the seven mutation cases by exact source-byte match and
+- `scripts/mutate.py` — applies the nine mutation cases by exact source-byte match and
   exits non-zero when a target is missing or ambiguous, so a mutation can never silently
   no-op (the v2.2 audit's vacuous-verification hole).
 - `scripts/preflight.py` — optional build-time network probe (headers, bounded Range,
   container sniff) emitting JSON evidence; the output page stays zero-dependency.
 - `scripts/fixtures/run_lfs_regression.py` — offline LFS regression: 11 cases (L1–L6,
   L8–L12; L7 retired; L12 only with `--slow`), run when touching LFS logic.
-- `evals/evals.json` — trigger, output, mutation and regression cases; `must_fail` means the named check is *included* in the failure set. The seven mutation edits are inlined in Phase 5; the file adds trigger/output/regression detail.
+- `evals/evals.json` — trigger, output, mutation and regression cases; `must_fail` means the named check is *included* in the failure set. The nine mutation edits are inlined in Phase 5; the file adds trigger/output/regression detail.
 - `checksums.sha256` — fetch-integrity manifest; see "Fetch integrity" below.
 
 ### Fetch integrity (P1 — the bytes you consume are as trust-critical as the page you emit)
@@ -381,9 +415,12 @@ row emission; template `nk()`/`cmp()` ↔ builder `natkey()`; template `safe()` 
 `build_player.safe_name()` ↔ `verify.safe_name()`; template structure ↔ `verify.py` slices.
 The `safe()` lockstep extends to check 15: the verifier asserts both `safe()` guards
 (`indexOf('/')<0` and `indexOf('\\')<0`) are present, so a transcription defect in the
-template script cannot pass verification. The byte-exact mutation targets in
-`scripts/mutate.py` are part of this lockstep too: a template edit must update them (the
-harness fails loudly — never silently).
+template script cannot pass verification. The page's two inline scripts form a lockstep of
+their own (v2.4.0 audit M1/M2): the main script sets the `window.__gfp=1` completion flag,
+the sentinel script warns when it never ran, the builder hashes **both** into the CSP, and
+verify checks 11/31/32 + mutation cases 4/8/9 gate every side of that contract. The
+byte-exact mutation targets in `scripts/mutate.py` are part of this lockstep too: a
+template edit must update them (the harness fails loudly — never silently).
 
 Review when: GitHub changes raw-host headers or the Contents schema; browsers change autoplay
 or codec support; the LFS pointer format changes. Semver: **patch = wording and bug fixes**,

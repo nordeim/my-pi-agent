@@ -6,6 +6,7 @@
 - Range requests and the bounded probe
 - Resolved inventory contract
 - Codec support matrix
+- Codec truth when raw is blocked (Blobs API)
 - Autoplay and MediaError
 - Pre-flight commands
 - Synthetic LFS regression (offline, no egress)
@@ -19,12 +20,17 @@
 | Resolve ref | `https://api.github.com/repos/{o}/{r}/commits/{b}` | `commit.tree.sha` → root tree |
 | Folder tree | `https://api.github.com/repos/{o}/{r}/git/trees/{sha}` | Non-recursive walk avoids `truncated` entirely |
 | Large folder | `https://api.github.com/repos/{o}/{r}/git/trees/{b}?recursive=1` | Whole repo; check `truncated`; filter prefix **and** direct children |
+| Blob bytes | `https://api.github.com/repos/{o}/{r}/git/blobs/{sha}` | Exact blob with `Accept: application/vnd.github.raw` — the codec probe route when raw is blocked (no Range; full blob; ~100 MB cap) |
 | Media stream | `https://raw.githubusercontent.com/{o}/{r}/{b}/{p}/{f}` | Correct for non-LFS files |
 | LFS media | `https://media.githubusercontent.com/media/{o}/{r}/{b}/{p}/{f}` | Required when the blob is a pointer |
 | Web page | `https://github.com/{o}/{r}/blob/{b}/{p}/{f}` | Human-facing link only |
 
 Unauthenticated API: 60 requests/hour/IP. The raw host is not an API and is not a CDN; treat
-bulk hotlinking as abuse-prone rather than "unlimited".
+bulk hotlinking as abuse-prone rather than "unlimited". Future consideration (v2.4.0 audit
+I1): a Sync press could spend less quota with conditional requests (`If-None-Match` + a
+stored ETag; a 304 reportedly does not count against the core limit) — but that report was
+**Reasoned, not verified** against current GitHub REST docs, so verify the quota treatment
+of 304s before implementing; Sync today spends 1 request per press regardless.
 
 Size units: the page's badge and per-row sizes are **MiB** (2^20 bytes, `1048576`),
 labelled as such — 2162.9 MiB for 2,268,000,793 bytes (2268.0 decimal MB). The builder
@@ -86,6 +92,37 @@ has no `lfs` key, so LFS builds false-red and mis-resolved builds false-green ag
 
 Treat every non-H.264 row as device-dependent. Always ship the code-4 path and Download link.
 Filename prefixes (`av`, `gv`, `1080`) are **hints, not evidence** — only `ffprobe` settles it.
+The v2.4.0 runs produced counterexamples in both directions: relax9's `2160.av50.mp4` was
+**H.264 despite its `av` prefix**, and relax10's four sampled `av*` files were all plain
+H.264 + AAC. relax9's `720.av9.mp4` carried one AV1 video stream and **no audio track at
+all** — a silent clip is a property of the source, not a playback fault; the page names it
+at load time ("No audio track in this file - silence is expected.").
+
+**Sampling strategy for large folders** (probing every file is impractical — relax9 is
+1.27 GB): probe the first row, one file per resolution family, the smallest file, and any
+prefix anomaly; label every unsampled row **Assumed** and hand off the per-family `ffprobe`
+command so the user can settle the rest. Never present a prefix-derived guess as probed
+truth.
+
+## Codec truth when raw is blocked (Blobs API)
+
+Split egress (`api.github.com` reachable, `raw.githubusercontent.com` blocked) still allows
+byte-exact codec probes: fetch the blob through the Git Blobs API and run local `ffprobe` on
+the exact bytes:
+
+```bash
+curl -s -H "Accept: application/vnd.github.raw" \
+  "https://api.github.com/repos/{o}/{r}/git/blobs/{file_sha}" -o sample.mp4
+ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height \
+  -of default=nw=1 sample.mp4
+```
+
+Assert the downloaded byte length equals the Contents-API `size` for that file before
+trusting the probe (the v2.4.0 runs did, on 9 files). Tradeoffs: **1 API request per file**,
+no Range support (the full blob transfers — a 46 MB sample nearly blew a 20 s per-call
+budget), and a ~100 MB blob cap, so sample, do not bulk-probe. One observed fact that keeps
+the media host honest: a `media.githubusercontent.com` 404 for a **non-LFS** path means the
+host is *alive*, not unreachable.
 
 ## Autoplay and MediaError
 
@@ -127,9 +164,11 @@ Slow start with a valid codec usually means the `moov` atom is at the end; the o
 remux once: `ffmpeg -i in.mp4 -c copy -movflags +faststart out.mp4`.
 
 Recon note (G4): `fetch_inventory.py` reports `numbering_gaps` as the **union** of clip
-numbers across all filename families/resolutions in the folder (relax5's union 1…31 is
-correct but per-family gaps can hide inside it). Treat it as a hint; when families
-matter, re-check gaps per prefix (`1080.av*`, `720.gv*`, …).
+numbers across all families and (v2.5.0) `numbering_gaps_by_family` — gaps within each
+prefix family's own span (`1080.av*` vs `720.gv*`, …), which is the honest view for
+mixed-resolution folders (relax10's union is gap-free while each family alone is missing
+the other's numbers). Treat both as hints; the family key is the filename prefix before
+the trailing clip number.
 
 ## Synthetic LFS regression (offline, no egress)
 
@@ -171,7 +210,8 @@ Still deferred: the browser `head()` bounded read and real GitHub LFS behaviour.
 
 | Test | Expected |
 |---|---|
-| Chrome/Edge/Firefox: left-click a media row | Plays immediately with sound; status "Playing: …" |
+| Chrome/Edge/Firefox: left-click a media row | Plays immediately with sound where the source has an audio track; status "Playing: …" |
+| A clip with no audio track | Named status at load time: "No audio track in this file - silence is expected." — silence is the source's property, not a fault |
 | Seek mid-file | Works, no console errors |
 | Rapid-click three rows | Last click wins; no unhandled rejections |
 | Test playback button | Probes the **selected** row (else first visible); names it and the container: `mp4`/`webm`/`audio`/`lfs`/`html`/`unknown` |

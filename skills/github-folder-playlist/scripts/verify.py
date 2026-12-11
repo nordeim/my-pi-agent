@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static verification harness for a generated GitHub folder playlist (30 checks).
+"""Static verification harness for a generated GitHub folder playlist (32 checks).
 
 Usage: python scripts/verify.py player.html player.html.inventory.json [--path P]
            [--allow-empty] [--allow-sinks]
@@ -132,8 +132,12 @@ def main():
     csp = re.search(r'Content-Security-Policy" content="([^"]+)"', page)
     csp = csp.group(1) if csp else ""
     hashes = re.findall(r"sha256-([A-Za-z0-9+/=]+)", csp)
-    ok_hash = bool(hashes) and any(
-        base64.b64encode(hashlib.sha256(b.encode("utf-8")).digest()).decode() in hashes for b in blocks)
+    # Every inline script's hash must be allow-listed (check 11, strengthened for the
+    # v2.4.0 audit's two-script page): a drifted sentinel is as fatal as a drifted
+    # main script, and one intact script must not vouch for the other.
+    ok_hash = bool(hashes) and all(
+        base64.b64encode(hashlib.sha256(b.encode("utf-8")).digest()).decode() in hashes
+        for b in blocks)
     ids_used = set(re.findall(r"getElementById\(['\"]([^'\"]+)['\"]\)", js))
     loads = re.findall(r"(?:href|src)=\"(https://[^\"]+)\"", page) + re.findall(r"https://[a-z0-9.-]+", csp)
     hosts = set(re.findall(r"https://([a-z0-9.-]+)", " ".join(loads)))
@@ -182,6 +186,11 @@ def main():
       "28 baked/synced row parity": badge_ok,
       "29 probe reads a bounded range": "206" in js and "getReader" in js and ".cancel(" in js,
       "30 non-empty listing": bool(p.items) or a.allow_empty,
+      "31 sync refuses 1,000-entry cap": "d.length>=1000" in js
+          and "1,000-entry cap" in js,
+      "32 integrity sentinel present": (len(blocks) > 1
+          and "window.__gfp=1" in blocks[0] and "window.__gfp||" in blocks[-1]
+          and "Script failed integrity" in blocks[-1]),
     }
     print(json.dumps(checks, indent=1))
     bad = [k for k, v in checks.items() if not v]

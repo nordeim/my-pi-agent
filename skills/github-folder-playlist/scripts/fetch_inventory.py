@@ -102,6 +102,17 @@ def main():
         shas.setdefault(e.get("sha"), []).append(n)
     nums = sorted(int(m.group(1)) for m in (re.search(r"(\d+)\.[A-Za-z0-9]+$", n) for n in names) if m)
     gaps = sorted(set(range(1, max(nums) + 1)) - set(nums)) if nums else []
+    # v2.4.0 audit F8: union gaps read oddly for mixed-resolution folders (a
+    # 1..N-complete union can hide long per-family gaps, and a complementing pair
+    # of families reports no gaps at all) - also report gaps within each prefix
+    # family's own span ("1080.av*" vs "720.av*").
+    fams = {}
+    for n in names:
+        m = re.search(r"(\d+)\.[A-Za-z0-9]+$", n)
+        if m:
+            fams.setdefault(n[:m.start()], []).append(int(m.group(1)))
+    fam_gaps = {k: sorted(set(range(min(v), max(v) + 1)) - set(v))
+                for k, v in sorted(fams.items()) if len(v) > 1}
     Path(a.out).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({"out": a.out, "enumeration": how, "files": len(files),
                       "subdirs": sum(1 for e in entries if e.get("type") in ("dir", "tree")),
@@ -109,6 +120,7 @@ def main():
                       "max": max(sizes) if sizes else 0,
                       "duplicates": [v for v in shas.values() if len(v) > 1],
                       "numbering_gaps": gaps,
+                      "numbering_gaps_by_family": {k: g for k, g in fam_gaps.items() if g},
                       "lfs_suspects": [n for n, s in zip(names, sizes) if 0 < s < 1024 and MEDIA.search(n)]},
                      indent=1))
     if not files:

@@ -29,6 +29,8 @@ a.play{flex:1;text-decoration:none;overflow-wrap:anywhere}a.play:hover{text-deco
 a.ext{flex:1;overflow-wrap:anywhere}.meta{color:var(--mu);font-size:.8rem;white-space:nowrap}
 .tag{font-size:.7rem;color:var(--mu);border:1px solid var(--bd);border-radius:99px;padding:0 7px}
 :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+/* WCAG 2.4.11 (Focus Not Obscured): keep Tab-scrolled rows clear of the sticky panel */
+html{scroll-padding-top:170px}
 footer{margin-top:20px;color:var(--mu);font-size:.85rem}
 </style>
 </head>
@@ -96,6 +98,7 @@ L.addEventListener('click',function(ev){
  ev.preventDefault();play(li);
 });
 V.addEventListener('loadedmetadata',function(){
+ if(V.mozHasAudio===false||(V.audioTracks&&V.audioTracks.length===0))say('No audio track in this file - silence is expected.');
  if(!cur||!isFinite(V.duration))return;var n=nm(cur);dur[n]=tm(V.duration);
  var m=cur.querySelector('.meta');if(m)m.textContent=mb(+cur.getAttribute('data-size'))+' \u00b7 '+dur[n];
 });
@@ -186,6 +189,7 @@ document.getElementById('sync').addEventListener('click',function(){
   return r.json();
  }).then(function(d){
   if(!Array.isArray(d))throw new Error('unexpected response');
+  if(d.length>=1000)throw new Error('listing hit the Contents API 1,000-entry cap - rebuild required');
   var ok=[],bad=[],unk=[];
   d.forEach(function(f){
    if(!f||f.type!=='file')return;
@@ -213,7 +217,12 @@ function count(items){
  var tot=0;items.forEach(function(f){tot+=f.size||0;});
  document.getElementById('count').textContent=items.length+' files \u00b7 '+mb(tot);
 }
+window.__gfp=1;
 })();
+</script>
+<script id="integrity">
+'use strict';
+window.__gfp||function(){var s=document.getElementById('status');if(s){s.className='warn';s.textContent='Script failed integrity - the saved copy may be corrupted in transit; rebuild or re-copy it.';}}();
 </script>
 </body>
 </html>

@@ -60,7 +60,9 @@
     {"id": "script-edit", "edit": "append any statement to the inline script without rebuilding (mutate.py appends window.__mut=1; before </script>)", "must_fail": "11 CSP hash matches inline script"},
     {"id": "drop-playsinline", "edit": "remove playsinline from the video element (mutate.py removes the exact attribute bytes)", "must_fail": "19 playsinline on video"},
     {"id": "drop-sync-sort", "edit": "remove res.ok.sort(...) from the sync handler (mutate.py removes the exact statement bytes)", "must_fail": "26 sync applies natural sort"},
-    {"id": "break-safe-guard", "edit": "in safe(), replace the source bytes n.indexOf('\\\\')<0 — TWO backslash characters inside the quotes — with n.indexOf('')<0: the exact transcription defect both v2.1.1 independent runs shipped; it makes safe() return false for every name, so Sync rejects every file", "must_fail": "15 sync validates name + type"}
+    {"id": "break-safe-guard", "edit": "in safe(), replace the source bytes n.indexOf('\\\\')<0 — TWO backslash characters inside the quotes — with n.indexOf('')<0: the exact transcription defect both v2.1.1 independent runs shipped; it makes safe() return false for every name, so Sync rejects every file", "must_fail": "15 sync validates name + type"},
+    {"id": "drop-sync-cap", "edit": "remove the Sync handler's 1,000-entry Contents-API cap refusal (mutate.py removes the exact guard statement bytes) — without it, a folder that grew past the cap would silently truncate the synced list, the exact silent-drop class P7/P8 exist to prevent", "must_fail": "31 sync refuses 1,000-entry cap"},
+    {"id": "drop-sentinel", "edit": "remove the integrity sentinel script (or the window.__gfp=1 flag-set in the main script) — the page loses its runtime warning that the delivered copy was corrupted in transit", "must_fail": "32 integrity sentinel present"}
   ],
   "regression_cases": [
     {"id": "empty-inventory", "input": "[]", "expected": "builder exit 2; with --allow-empty the page verifies only with --allow-empty (#30)"},
