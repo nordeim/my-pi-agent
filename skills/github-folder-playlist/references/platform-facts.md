@@ -9,7 +9,7 @@
 - Codec truth when raw is blocked (Blobs API)
 - Autoplay and MediaError
 - Pre-flight commands
-- Synthetic LFS regression (offline, no egress)
+- Synthetic LFS + name-encoding regression (offline, no egress)
 - Browser test matrix
 
 ## Endpoints and limits
@@ -26,7 +26,9 @@
 | Web page | `https://github.com/{o}/{r}/blob/{b}/{p}/{f}` | Human-facing link only |
 
 Unauthenticated API: 60 requests/hour/IP. The raw host is not an API and is not a CDN; treat
-bulk hotlinking as abuse-prone rather than "unlimited". Future consideration (v2.4.0 audit
+bulk hotlinking as abuse-prone rather than "unlimited". `fetch_inventory.py` prints its own
+`api_requests` spend in its summary and `run_pipeline.py` prints the per-run total after the
+gates — the budget never needs counting by hand (v2.5.0 audit F6). Future consideration (v2.4.0 audit
 I1): a Sync press could spend less quota with conditional requests (`If-None-Match` + a
 stored ETag; a 304 reportedly does not count against the core limit) — but that report was
 **Reasoned, not verified** against current GitHub REST docs, so verify the quota treatment
@@ -35,7 +37,11 @@ of 304s before implementing; Sync today spends 1 request per press regardless.
 Size units: the page's badge and per-row sizes are **MiB** (2^20 bytes, `1048576`),
 labelled as such — 2162.9 MiB for 2,268,000,793 bytes (2268.0 decimal MB). The builder
 and the template's `mb()` compute the same value in lockstep (P8); do not change the
-unit label on one side only.
+unit label on one side only. Mixed folders (v2.6.0, v2.5.0 audit F7): the badge reads
+`N media · M files · X MiB` — a media-only folder keeps the historical `M files · X MiB`.
+Audio-only files play through the shared `<video>` surface (functional); an optional
+per-type `<audio>` element is a future consideration — it carries a P8 lockstep cost
+and needs the browser matrix first.
 
 ## Raw-host headers and why playback works
 
@@ -152,12 +158,12 @@ ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,heigh
 # LFS pointer check (first bytes of a suspect <1 KB file)
 curl -s -r 0-127 "{raw_url}" | head -c 60
 # automatable header/Range/container probe (JSON evidence; build-time only)
-python scripts/preflight.py "{raw_url}"
+python3 scripts/preflight.py "{raw_url}"
 # full chain
-python scripts/fetch_inventory.py --repo {o}/{r} --ref {b} --path {p} --out inventory.json
-python scripts/build_player.py inventory.json --repo {o}/{r} --ref {b} --path {p} \
+python3 scripts/fetch_inventory.py --repo {o}/{r} --ref {b} --path {p} --out inventory.json
+python3 scripts/build_player.py inventory.json --repo {o}/{r} --ref {b} --path {p} \
   --template assets/player-template.html --out player.html --lfs-check
-python scripts/verify.py player.html player.html.inventory.json
+python3 scripts/verify.py player.html player.html.inventory.json
 ```
 
 Slow start with a valid codec usually means the `moov` atom is at the end; the owner can
@@ -170,18 +176,21 @@ mixed-resolution folders (relax10's union is gap-free while each family alone is
 the other's numbers). Treat both as hints; the family key is the filename prefix before
 the trailing clip number.
 
-## Synthetic LFS regression (offline, no egress)
+## Synthetic LFS + name-encoding regression (offline, no egress)
 
 relax4/relax5 contained zero sub-1 KB media, so the LFS branch was never exercised on
-real data. This fixture exercises it deterministically with a local stand-in host.
+real data. This fixture exercises it deterministically with a local stand-in host —
+and since v2.6.0 it also gates the name-encoding parity on adversarial filenames
+(v2.5.0 audit F3: both real folders were ASCII, so `space`/`unicode`/`!*'()` names
+were never exercised anywhere outside prose).
 
 ```bash
-python scripts/fixtures/run_lfs_regression.py --skill-dir . --json lfs_report.json
-python scripts/fixtures/run_lfs_regression.py --skill-dir . --slow   # adds the 12 s timeout case
+python3 scripts/fixtures/run_lfs_regression.py --skill-dir . --json lfs_report.json
+python3 scripts/fixtures/run_lfs_regression.py --skill-dir . --slow   # adds the 12 s timeout case
 ```
 
 The fixture resolves the skill root from its own file location, so bare invocation
-(`python scripts/fixtures/run_lfs_regression.py`) works from any cwd; `--skill-dir` remains
+(`python3 scripts/fixtures/run_lfs_regression.py`) works from any cwd; `--skill-dir` remains
 available for explicit overrides. Scratch files (lfs_inv.json, lfs_*.html) land in the
 current working directory.
 
@@ -201,8 +210,12 @@ specified; a `KNOWN-GAP` line is an expected deviation with a tracked finding.
 | L10 mixed folder | 0 | 0 | non-media listed too; natural order av1 < av2 < av10 (P7/P8) |
 | L11 error object | 2 | — | shape guard |
 | L12 hang (--slow only) | 3 | 1 (#27) | timeout resolves to named unknown, never a guess |
+| L13 encoding parity | 0 | 0 | unicode/space/`!*'()` names — exact %20/UTF-8-hex bytes on both sides of the parity |
+| L14 encoding drift | 0 | 1 (#33) | a builder whose JSSAFE drifts cannot ship green (verify recomputes) |
 
-L7 is retired (no case carries that id); 11 cases total, L12 included only with `--slow`.
+L7 is retired (no case carries that id); 13 cases total, L12 included only with `--slow`, and
+L13/L14 (v2.6.0) gate the `quote(safe="!*'()")` ↔ `encodeURIComponent` parity — the same
+gap the v2.5.0 audit flagged (F3) as never exercised on live adversarial data.
 
 Still deferred: the browser `head()` bounded read and real GitHub LFS behaviour.
 

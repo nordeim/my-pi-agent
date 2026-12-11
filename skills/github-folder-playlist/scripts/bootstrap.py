@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """Fetch the skill tree byte-exact from a pinned ref — the scripted Phase 0.
 
 Operationalizes SKILL.md §8 "Fetch integrity" (v2.3.1 audit F1) the way
@@ -14,7 +15,7 @@ raw is blocked or resetting; --prefer-api inverts the order. Per-request
 timeouts are bounded, and a final pass re-hashes every covered file.
 
 Usage:
-  python scripts/bootstrap.py --repo OWNER/REPO --ref COMMIT_SHA_OR_BRANCH
+  python3 scripts/bootstrap.py --repo OWNER/REPO --ref COMMIT_SHA_OR_BRANCH
       [--skill-path skills/github-folder-playlist] [--dest DIR] [--token-env NAME]
       [--timeout SECONDS] [--prefer-api] [--force]
 
@@ -36,7 +37,20 @@ Exit 0 = every manifest-covered file present and sha256-verified |
 2 = usage or manifest error. Never "repair" a mismatched file by hand —
 re-run bootstrap.py or re-clone the repo at the pinned ref.
 """
-import argparse, base64, hashlib, json, os, re, sys
+import sys
+
+# v2.5.0 audit F1: `python` may be Python 2 on PATH (2.7 dies on this file's
+# em-dashes with an opaque "SyntaxError: Non-ASCII character" before any
+# guard could run). The coding declaration above plus this ASCII-only guard
+# (placed before the imports, and the file kept Python-2-parseable) makes
+# that failure legible instead; every documented invocation uses python3.
+if sys.version_info < (3, 8):
+    sys.stderr.write("ERROR: bootstrap.py requires Python 3.8+ (this interpreter"
+                     " is %d.%d.%d). Re-run with: python3 scripts/bootstrap.py"
+                     " --repo OWNER/REPO --ref REF\n" % sys.version_info[:3])
+    sys.exit(1)
+
+import argparse, base64, hashlib, json, os, re
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
@@ -168,25 +182,24 @@ def main():
     if a.token_env:
         token = os.environ.get(a.token_env)
         if not token:
-            print("ERROR: --token-env %s is unset or empty" % a.token_env,
-                  file=sys.stderr)
+            sys.stderr.write("ERROR: --token-env %s is unset or empty\n" % a.token_env)
             return 2
     router = Router(a.repo, a.ref, a.skill_path, a.timeout, token, a.prefer_api)
 
     # v2.4.0 audit L3: an unpinned ref can be served stale by caching layers —
     # warn loudly instead of refusing, so CI workflows tracking a branch still run.
     if not re.fullmatch(r"[0-9a-fA-F]{40}", a.ref):
-        print("WARNING: --ref %r is not a 40-hex commit SHA. Branch/tag refs can be"
-              " served stale by caching layers; pin the exact commit SHA for"
-              " byte-reproducible fetches." % a.ref, file=sys.stderr)
+        sys.stderr.write("WARNING: --ref %r is not a 40-hex commit SHA. Branch/tag"
+                         " refs can be served stale by caching layers; pin the exact"
+                         " commit SHA for byte-reproducible fetches.\n" % a.ref)
 
     # Phase A: the manifest itself (raw -> API fallback), then parse it.
     try:
         raw_manifest, _ = router.fetch("checksums.sha256")
         manifest = parse_manifest(raw_manifest)
     except Exception as exc:
-        print("ERROR: cannot fetch/parse checksums.sha256 at %s@%s: %s"
-              % (a.repo, a.ref, exc), file=sys.stderr)
+        sys.stderr.write("ERROR: cannot fetch/parse checksums.sha256 at %s@%s: %s\n"
+                         % (a.repo, a.ref, exc))
         return 1
 
     # Phase B: per covered file — cached (already verifies) or fetched.
@@ -217,7 +230,7 @@ def main():
                   % (i, len(files), path, route))
             fetched += 1
         except Exception as exc:
-            print("      ERROR %s: %s" % (path, exc), file=sys.stderr)
+            sys.stderr.write("      ERROR %s: %s\n" % (path, exc))
             failures.append(path)
 
     # Phase C: final gate — re-hash every covered file from disk.
@@ -235,7 +248,7 @@ def main():
               "route spends 0)" % (len(files), len(files), cached, fetched,
                                    router.api_requests))
         return 0
-    print("BOOTSTRAP FAILED: %s" % ", ".join(failures + mismatch), file=sys.stderr)
+    sys.stderr.write("BOOTSTRAP FAILED: %s\n" % ", ".join(failures + mismatch))
     return 1
 
 

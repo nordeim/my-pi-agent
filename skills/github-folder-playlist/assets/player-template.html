@@ -6,6 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src {{SCRIPT_SRC}}; style-src 'unsafe-inline'; media-src https://raw.githubusercontent.com https://media.githubusercontent.com; connect-src https://api.github.com https://raw.githubusercontent.com https://media.githubusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
 <title>{{TITLE}} &middot; playlist</title>
+<!-- built with github-folder-playlist {{GENERATOR}} -->
 <style>
 :root{color-scheme:dark light;--bg:#0f1419;--fg:#e6edf3;--mu:#8b98a5;--ac:#4da3ff;--bd:#2a3441;--hl:#1c2a3a;--wn:#d29922}
 @media(prefers-color-scheme:light){:root{--bg:#f6f8fa;--fg:#1f2328;--mu:#59636e;--ac:#0969da;--bd:#d1d9e0;--hl:#ddf4ff;--wn:#9a6700}}
@@ -182,14 +183,14 @@ document.getElementById('probe').addEventListener('click',function(){
  .finally(function(){btn.disabled=false;});
 });
 document.getElementById('sync').addEventListener('click',function(){
- var btn=this;btn.disabled=true;say('Syncing from GitHub...');
+ var btn=this,dead=false;btn.disabled=true;say('Syncing from GitHub...');
  var c=new AbortController(),t=setTimeout(function(){c.abort();},10000);
  fetch(C.api,{signal:c.signal,headers:{Accept:'application/vnd.github+json'}}).then(function(r){
   if(!r.ok)throw new Error(r.status===403||r.status===429?'API rate limit (60/hour per IP)':'HTTP '+r.status);
   return r.json();
  }).then(function(d){
   if(!Array.isArray(d))throw new Error('unexpected response');
-  if(d.length>=1000)throw new Error('listing hit the Contents API 1,000-entry cap - rebuild required');
+  if(d.length>=1000){dead=true;throw new Error('listing hit the Contents API 1,000-entry cap - rebuild required');}
   var ok=[],bad=[],unk=[];
   d.forEach(function(f){
    if(!f||f.type!=='file')return;
@@ -211,11 +212,13 @@ document.getElementById('sync').addEventListener('click',function(){
   say('Synced '+res.ok.length+' files.'+(res.bad.length?' SKIPPED unsafe names: '+res.bad.join(', '):'')
    +(res.unk.length?' LFS unverified: '+res.unk.join(', '):''),!!(res.bad.length||res.unk.length));
  }).catch(function(e){say('Sync failed ('+(e.name==='AbortError'?'timeout':e.message)+'). Keeping baked list.',true);})
- .finally(function(){clearTimeout(t);btn.disabled=false;});
+ .finally(function(){clearTimeout(t);btn.disabled=dead;if(dead)btn.textContent='Sync disabled (>1,000 files)';});
 });
 function count(items){
- var tot=0;items.forEach(function(f){tot+=f.size||0;});
- document.getElementById('count').textContent=items.length+' files \u00b7 '+mb(tot);
+ var tot=0,med=0;items.forEach(function(f){tot+=f.size||0;if(f.media)med++;});
+ var txt=items.length+' files \u00b7 ';
+ if(med<items.length)txt=med+' media \u00b7 '+txt;
+ document.getElementById('count').textContent=txt+mb(tot);
 }
 window.__gfp=1;
 })();

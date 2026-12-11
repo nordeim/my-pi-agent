@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Static verification harness for a generated GitHub folder playlist (32 checks).
+# -*- coding: utf-8 -*-
+"""Static verification harness for a generated GitHub folder playlist (34 checks).
 
-Usage: python scripts/verify.py player.html player.html.inventory.json [--path P]
+Usage: python3 scripts/verify.py player.html player.html.inventory.json [--path P]
            [--allow-empty] [--allow-sinks]
 Accepts the resolved sidecar (preferred), a raw Contents array, or a Trees object (--path).
 Exit 0 = all pass | 1 = a check failed | 2 = unusable inventory. Standard library only.
@@ -33,7 +34,7 @@ SINKS = re.compile(r"[.](innerHTML|outerHTML)\s*(?:[+\-*/&|^]|\|\||&&|\?\?)?="  
 # The builder's own placeholder tokens. A filename may legitimately contain "{{"
 # (e.g. a file literally named {{SCRIPT_SRC}}.mp4 — F14), so check #24 only looks
 # for these tokens OUTSIDE the baked rows, where only the builder writes them.
-TOKENS = re.compile(r"\{\{\s*(?:TITLE|COUNT|ROWS|CONFIG|SCRIPT_SRC|FOOTER|DATE)\s*\}\}")
+TOKENS = re.compile(r"\{\{\s*(?:TITLE|COUNT|ROWS|CONFIG|SCRIPT_SRC|FOOTER|DATE|GENERATOR)\s*\}\}")
 
 
 def enc(s):
@@ -150,6 +151,23 @@ def main():
         m = re.match(BADGE, i.get("data-name") or "")
         if m and ("%sp" % m.group(1)) not in i.get("tags", []):
             badge_ok = False
+    # v2.5.0 audit F4: resolved sidecars carry a "generator" field matching the
+    # page's <!-- built with ... --> comment, so an artifact self-identifies its
+    # builder; against a raw inventory (no generator field) the comment must
+    # still be present.
+    gen = ""
+    if resolved:
+        try:
+            gen = json.loads(Path(a.inventory).read_text(encoding="utf-8")).get("generator", "")
+        except (OSError, ValueError):
+            gen = ""
+    # v2.5.0 audit F3: the quote(safe="!*'()") <-> encodeURIComponent parity is
+    # gated from both sides now. Check 23 pins the template row() URL bytes;
+    # this check recomputes every resolved-sidecar url with verify's OWN enc(),
+    # so a builder whose JSSAFE set drifts cannot pass (03/25 derive from the
+    # same builder and cannot catch it — fixture L14 proves this fails).
+    enc_ok = all((cfg.get("media") if f.get("lfs") else cfg.get("raw")) + enc(f["name"]) == f.get("url")
+                 for f in usable) if resolved else True
     # F14: row markup may contain "{{" in a legitimate filename; only the builder's
     # own tokens outside the rows count as unfilled placeholders.
     outside_rows = re.sub(r'<li class="item".*?</li>', "", page, flags=re.S)
@@ -178,12 +196,15 @@ def main():
       "20 noscript fallback": "<noscript>" in page,
       "21 live status region": 'role="status"' in page,
       "22 config JSON cannot break out": cfgm is not None and "<" not in cfgm.group(1),
-      "23 encodeURIComponent used for names": "encodeURIComponent(" in js and "encodeURI(" not in js,
+      "23 encodeURIComponent used for names": "encodeURIComponent(" in js
+          and "encodeURI(" not in js
+          and "a.href=(f.lfs?C.media:C.raw)+encodeURIComponent(f.name);" in js,
       "24 no unfilled placeholders": not TOKENS.search(outside_rows),
       "25 name matches href": [i.get("data-name") for i in p.items] == [unquote(u.rsplit("/", 1)[-1]) for u in p.links],
       "26 sync applies natural sort": "function nk(" in js and "ok.sort(" in js,
       "27 LFS resolution complete": lfs_ok,
-      "28 baked/synced row parity": badge_ok,
+      "28 baked/synced row parity": badge_ok
+          and "if(med<items.length)txt=med+' media \\u00b7 '+txt;" in js,
       "29 probe reads a bounded range": "206" in js and "getReader" in js and ".cancel(" in js,
       "30 non-empty listing": bool(p.items) or a.allow_empty,
       "31 sync refuses 1,000-entry cap": "d.length>=1000" in js
@@ -191,6 +212,9 @@ def main():
       "32 integrity sentinel present": (len(blocks) > 1
           and "window.__gfp=1" in blocks[0] and "window.__gfp||" in blocks[-1]
           and "Script failed integrity" in blocks[-1]),
+      "33 url encoding parity": enc_ok,
+      "34 artifact generator present": (("built with %s -->" % gen) in page) if gen
+          else ("built with github-folder-playlist" in page),
     }
     print(json.dumps(checks, indent=1))
     bad = [k for k, v in checks.items() if not v]

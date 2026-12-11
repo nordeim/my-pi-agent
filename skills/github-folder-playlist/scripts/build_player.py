@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """Bake a GitHub folder inventory into one self-contained playlist HTML file.
 
 Usage:
-  python scripts/build_player.py inventory.json --repo OWNER/REPO --ref main --path media/clips
+  python3 scripts/build_player.py inventory.json --repo OWNER/REPO --ref main --path media/clips
       [--template assets/player-template.html] [--out player.html] [--lfs-check]
       [--inventory-out FILE] [--title T] [--date YYYY-MM-DD] [--footer HTML]
       [--allow-empty] [--allow-unknown-lfs] [--allow-truncated]
@@ -29,6 +30,11 @@ DEFAULT_FOOTER = ("Source: <code>%s</code> &middot; branch <code>%s</code> &midd
                   "<code>raw.githubusercontent.com</code>. Listing baked in on %s; "
                   "use &ldquo;Sync from GitHub&rdquo; to refresh it.")
 RESOLVED = "github-folder-playlist/resolved-v1"
+# v2.5.0 audit F4: the artifact self-identifies its builder. Lockstep: bump
+# SKILL.md metadata.version, SKILL_VERSION here, the template's generator
+# comment, verify check 34 and mutate.py's strip-generator target together.
+SKILL_VERSION = "2.6.0"
+GENERATOR = "github-folder-playlist " + SKILL_VERSION
 
 
 def safe_name(n):
@@ -154,6 +160,13 @@ def main():
     date = a.date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     title = html.escape(a.title or path.split("/")[-1] or repo)
     footer = a.footer or DEFAULT_FOOTER % (html.escape(a.repo), html.escape(a.ref), date)
+    # v2.5.0 audit F7: media-count badge for mixed folders ("N media · M files
+    # · X MiB"); a media-only folder keeps the historical "M files · X MiB".
+    # Mirror of the template's count() — check 28 asserts the branch bytes.
+    media_n = sum(1 for f in files if f["media"])
+    count_label = "%d files &middot; %.1f MiB" % (len(files), total / 1048576)
+    if media_n < len(files):
+        count_label = "%d media &middot; %s" % (media_n, count_label)
     if "{{" in title or "{{" in footer or "{{" in date:
         print("ERROR: title/footer/date must not contain placeholder markers", file=sys.stderr); return 2
     # Hashes from the template's two inline scripts (neither holds placeholders); ROWS is
@@ -173,7 +186,8 @@ def main():
     doc = (tpl.replace("{{SCRIPT_SRC}}", "'sha256-%s' 'sha256-%s'" % (digest, sent_digest))
               .replace("{{TITLE}}", title)
               .replace("{{DATE}}", date).replace("{{FOOTER}}", footer)
-              .replace("{{COUNT}}", "%d files &middot; %.1f MiB" % (len(files), total / 1048576))
+              .replace("{{GENERATOR}}", SKILL_VERSION)
+              .replace("{{COUNT}}", count_label)
               .replace("{{CONFIG}}", json.dumps(cfg, ensure_ascii=False)
                        .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
               .replace("{{ROWS}}", "\n".join(rows)))
@@ -181,7 +195,7 @@ def main():
     artifact_sha = hashlib.sha256(doc.encode("utf-8")).hexdigest()
     inv_out = a.inventory_out or (a.out + ".inventory.json")
     Path(inv_out).write_text(json.dumps({
-        "schema": RESOLVED, "generated": date, "repo": a.repo, "ref": a.ref, "path": path,
+        "schema": RESOLVED, "generator": GENERATOR, "generated": date, "repo": a.repo, "ref": a.ref, "path": path,
         "enumeration": meta["enumeration"], "cfg": cfg, "skipped": skipped,
         "files": [{"name": f["name"], "size": f["size"], "sha": f["sha"], "media": f["media"],
                    "lfs": f["lfs"],
@@ -191,6 +205,7 @@ def main():
     for f in files:
         shas.setdefault(f["sha"], []).append(f["name"])
     print(json.dumps({"out": a.out, "inventory": inv_out, "schema": RESOLVED,
+                      "generator": GENERATOR,
                       "enumeration": meta["enumeration"], "generated": date,
                       "files": len(files), "media": sum(f["media"] for f in files),
                       "lfs": sum(1 for f in files if f["lfs"] is True),

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """One-command gate chain for github-folder-playlist:
-fetch -> build -> verify -> mutations -> offline LFS fixture.
+fetch -> build -> verify -> mutations -> offline LFS + encoding fixture.
 
 Closes the v2.2 audit's P2 ("workflow checklist assumes Python
 unconditionally"; an agent under tool-failure pressure skipped the real
@@ -10,7 +11,7 @@ scripts and the chain stops at the first failure, printing the failing
 stage's full output.
 
 Usage:
-  python scripts/run_pipeline.py --repo OWNER/REPO --ref main --path media/clips
+  python3 scripts/run_pipeline.py --repo OWNER/REPO --ref main --path media/clips
       [--out player.html] [--title T] [--date YYYY-MM-DD]
       [--inventory existing.json] [--token-env NAME] [--skip-mutations]
 
@@ -25,7 +26,7 @@ next to --out: the page, its resolved sidecar and inventory.json.
 Exit 0 = every gate green | 1 = a gate failed (stage output printed) |
 2 = usage/setup error. Standard library only.
 """
-import argparse, subprocess, sys, tempfile
+import argparse, json, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent          # skill root
@@ -43,7 +44,7 @@ def stage(num, total, name, cmd, cwd=None):
         print("PIPELINE FAILED at stage %d (%s): exit %d" % (num, name, r.returncode),
               file=sys.stderr)
         return False
-    return True
+    return r      # truthy CompletedProcess — callers may parse r.stdout
 
 
 def main():
@@ -72,6 +73,7 @@ def main():
         return 2
     total = 5
 
+    fetch_r = None
     if a.inventory:
         print("[1/%d] fetch    SKIPPED (--inventory %s)" % (total, inv))
     else:
@@ -79,7 +81,8 @@ def main():
                "--ref", a.ref, "--path", a.path, "--out", inv]
         if a.token_env:
             cmd += ["--token-env", a.token_env]
-        if not stage(1, total, "fetch", cmd):
+        fetch_r = stage(1, total, "fetch", cmd)
+        if not fetch_r:
             return 1
 
     cmd = [sys.executable, SCRIPTS / "build_player.py", inv, "--repo", a.repo,
@@ -110,6 +113,19 @@ def main():
     print("PIPELINE OK: all gates green%s -> %s (+ %s)"
           % (" (mutations SKIPPED by --skip-mutations — disclosed)"
              if a.skip_mutations else "", out, side))
+    # v2.5.0 audit F6: per-run API-budget accounting. fetch_inventory.py
+    # reports its own spend; every other stage spends 0 (raw-host probes are
+    # not API requests); bootstrap.py reports its spend separately (Phase 0).
+    if fetch_r is not None:
+        try:
+            spent = json.loads(fetch_r.stdout)["api_requests"]
+        except (ValueError, KeyError, TypeError):
+            spent = "unparsed (fetch summary was not JSON)"
+    else:
+        spent = "0 (fetch skipped: --inventory reused a listing)"
+    print("API BUDGET this run: %s API request(s) spent by fetch; build/verify/"
+          "mutations/fixture spend 0; a wiped tree re-bootstrapping adds "
+          "bootstrap.py's own reported spend on top" % spent)
     return 0
 
 

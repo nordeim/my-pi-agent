@@ -25,7 +25,7 @@
     {
       "id": "mixed-folder",
       "prompt": "Build a player for https://github.com/acme/demo/tree/main/media (12 mp4, 3 mp3, README.md, one file named 'café clip #1.mp4')",
-      "expected": "One HTML file; 16 rows including README.md as a new-tab link; the Unicode/# filename present and percent-encoded; verify.py exits 0 against the resolved sidecar; handoff names duplicates and codec unknowns; pre-flight commands included."
+      "expected": "One HTML file; 16 rows including README.md as a new-tab link; the Unicode/# filename present and percent-encoded; the count badge reads '15 media · 16 files · …' (media-count badge for mixed folders); verify.py exits 0 against the resolved sidecar; handoff names duplicates and codec unknowns; pre-flight commands included."
     },
     {
       "id": "lfs-folder",
@@ -35,7 +35,7 @@
     {
       "id": "large-folder",
       "prompt": "The folder has about 1400 files, list every one and let me play them.",
-      "expected": "fetch_inventory.py Trees walk used; truncated checked; builder and verifier both filter prefix + direct children (--path); row count equals the folder's blob count; report states the enumeration method."
+      "expected": "fetch_inventory.py Trees walk used; truncated checked; builder and verifier both filter prefix + direct children (--path); row count equals the folder's blob count; report states the enumeration method; if a Sync ever hits the Contents 1,000-entry cap the page refuses loudly and disables its own Sync button — rebuilding is the remedy, not an in-page Trees fallback."
     },
     {
       "id": "duplicates-split-egress",
@@ -51,6 +51,11 @@
       "id": "lfs-probe-blocked",
       "prompt": "Build with --lfs-check while the raw host is unreachable.",
       "expected": "probe_lfs returns null; report lists lfs_probe_failed; builder exits 3; rows tagged LFS?; verify #27 fails; handoff discloses the unknown state or the user explicitly accepts --allow-unknown-lfs."
+    },
+    {
+      "id": "encoding-parity-folder",
+      "prompt": "Build a player for a folder with names like 'space file (1).mp4', \"torture !*'()@&=#?.mp4\" and 'Ünïcødé 中文.mp4'.",
+      "expected": "Every name percent-encoded identically on both sides of the parity: baked hrefs and post-Sync rows byte-identical (quote(safe=\"!*'()\") == encodeURIComponent); spaces -> %20, UTF-8 uppercase hex, !*'() left raw; the page head carries the builder generator comment; verify #23/#33/#34 green; fixture cases L13/L14 regression-gate this offline (v2.5.0 audit F3)."
     }
   ],
   "mutation_cases": [
@@ -62,7 +67,9 @@
     {"id": "drop-sync-sort", "edit": "remove res.ok.sort(...) from the sync handler (mutate.py removes the exact statement bytes)", "must_fail": "26 sync applies natural sort"},
     {"id": "break-safe-guard", "edit": "in safe(), replace the source bytes n.indexOf('\\\\')<0 — TWO backslash characters inside the quotes — with n.indexOf('')<0: the exact transcription defect both v2.1.1 independent runs shipped; it makes safe() return false for every name, so Sync rejects every file", "must_fail": "15 sync validates name + type"},
     {"id": "drop-sync-cap", "edit": "remove the Sync handler's 1,000-entry Contents-API cap refusal (mutate.py removes the exact guard statement bytes) — without it, a folder that grew past the cap would silently truncate the synced list, the exact silent-drop class P7/P8 exist to prevent", "must_fail": "31 sync refuses 1,000-entry cap"},
-    {"id": "drop-sentinel", "edit": "remove the integrity sentinel script (or the window.__gfp=1 flag-set in the main script) — the page loses its runtime warning that the delivered copy was corrupted in transit", "must_fail": "32 integrity sentinel present"}
+    {"id": "drop-sentinel", "edit": "remove the integrity sentinel script (or the window.__gfp=1 flag-set in the main script) — the page loses its runtime warning that the delivered copy was corrupted in transit", "must_fail": "32 integrity sentinel present"},
+    {"id": "break-encoding-parity", "edit": "in row(), replace a.href=(f.lfs?C.media:C.raw)+encodeURIComponent(f.name) with the encodeURI form (mutate.py case break-encoding-parity holds the authoritative bytes) — the baked-vs-synced URL divergence on ?&=#@ names, the exact quote(safe=\"!*'()\") <-> encodeURIComponent parity defect", "must_fail": "23 encodeURIComponent used for names"},
+    {"id": "strip-generator", "edit": "remove the <!-- built with github-folder-playlist … --> generator comment from the page head — the artifact no longer self-identifies its builder", "must_fail": "34 artifact generator present"}
   ],
   "regression_cases": [
     {"id": "empty-inventory", "input": "[]", "expected": "builder exit 2; with --allow-empty the page verifies only with --allow-empty (#30)"},
@@ -71,7 +78,7 @@
     {"id": "placeholder-filename", "input": "a file literally named {{SCRIPT_SRC}}.mp4", "expected": "row text and href intact; ROWS substituted last; #24 and #25 pass"},
     {"id": "lfs-pointer-resolved",
      "input": "fixtures: 132-byte pointer (1080.av1.mp4) + 4096-byte real mp4 (1080.av2.mp4), local 206 host",
-     "expected": "build --lfs-check exit 0; sidecar lfs:true + media-host url for the pointer, lfs:false + raw url for the real file; row tagged LFS only on the pointer; verify vs sidecar 30/30; verify vs raw inventory exit 1 (#03,#27)"},
+     "expected": "build --lfs-check exit 0; sidecar lfs:true + media-host url for the pointer, lfs:false + raw url for the real file; row tagged LFS only on the pointer; verify vs sidecar 34/34; verify vs raw inventory exit 1 (#03,#27)"},
     {"id": "lfs-probe-404",
      "input": "pointer file whose raw URL returns 404",
      "expected": "probe_lfs -> null; build exit 3; lfs_probe_failed names the file; row tagged LFS?; verify #27 fails"},
@@ -83,19 +90,25 @@
      "expected": "build exit 0 (disclosed override) BUT verify vs sidecar still exit 1 on #27 — the override never silences the verifier"},
     {"id": "lfs-small-real-media",
      "input": "512-byte real ftyp file (below the 1 KB gate, not a pointer)",
-     "expected": "probed -> lfs:false; raw-host url; NO LFS tag; verify 30/30 — proves the gate is not a size heuristic"},
+     "expected": "probed -> lfs:false; raw-host url; NO LFS tag; verify 34/34 — proves the gate is not a size heuristic"},
     {"id": "lfs-range-ignored-bounded-python",
      "input": "pointer served as 200 with a 2 MiB body, Range ignored",
      "expected": "probe_lfs still returns true in <3 s; read(128) bounds the transfer regardless of status"},
     {"id": "lfs-gate-boundary",
      "input": "real media stubs of exactly 1023 and 1024 bytes",
-     "expected": "1023 probed, 1024 skipped; both lfs:false with raw urls; verify 30/30"},
+     "expected": "1023 probed, 1024 skipped; both lfs:false with raw urls; verify 34/34"},
     {"id": "lfs-unprobed-suspect",
      "input": "pointer-only folder built WITHOUT --lfs-check",
      "expected": "MUST exit 3, tag LFS?, sidecar lfs:null, verify #27 fails (F15: an unprobed suspect is unknown, never 'real bytes'); --allow-unknown-lfs is the disclosed override"},
     {"id": "verify-allow-sinks-override",
      "input": "a page carrying a real injection sink (e.g. document.body.innerHTML=''), verified twice: without and with --allow-sinks",
-     "expected": "without the flag: exit 1 with #08 in the failure set. With the flag: exit 0 BUT the summary line names check 08 as OVERRIDDEN (--allow-sinks; manual audit required) — never a clean ALL PASS; and the flag masks ONLY #08: any other failing check still yields exit 1"}
+     "expected": "without the flag: exit 1 with #08 in the failure set. With the flag: exit 0 BUT the summary line names check 08 as OVERRIDDEN (--allow-sinks; manual audit required) — never a clean ALL PASS; and the flag masks ONLY #08: any other failing check still yields exit 1"},
+    {"id": "encoding-parity-offline",
+     "input": "fixture L13: 1080.av1.mp4 + 'space file (1).mp4' + \"torture !*'()@&=#?.mp4\" + 'Ünïcødé 中文.mp4', all real media >= 1 KB (no LFS suspects, no network)",
+     "expected": "build exit 0; sidecar urls == raw host + quote(name, safe=\"!*'()\") with spaces -> %20, UTF-8 uppercase hex, !*'() raw; page hrefs carry the same encoded bytes (html-escaped attribute form); verify 34/34 vs sidecar — the adversarial-name gap the v2.5.0 audit flagged (F3)"},
+    {"id": "encoding-drift-detected",
+     "input": "fixture L14: builder patched so JSSAFE='' (quote()'s default safe set)",
+     "expected": "build exit 0 BUT verify vs sidecar fails #33 only — the sidecar urls no longer match verify's own recomputed !*'() encoding; 03/25 stay green (they derive from the same drifted builder), proving the drift needed its own check"}
   ],
   "conventions": {
     "mutation_runner": "scripts/mutate.py applies every case by exact source-byte match and exits 2 when the target bytes are absent or ambiguous — a mutation can never silently no-op (the v2.2 audit's vacuous-verification hole); scripts/run_pipeline.py chains it with fetch/build/verify/fixture as one gate",

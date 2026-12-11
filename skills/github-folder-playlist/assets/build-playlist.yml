@@ -1,12 +1,12 @@
-# build-playlist.yml — GitHub Actions template for github-folder-playlist (v2.5.0)
+# build-playlist.yml — GitHub Actions template for github-folder-playlist (v2.6.0)
 #
 # What it does: fetches the pinned skill files (byte-exact, checksum-verified),
-# rebuilds the self-contained playlist page, runs the 32-check verifier (must
-# print ALL PASS), the 9-case mutation gate and the offline LFS fixture, then
-# commits the page back to the default branch — so a user can keep a folder
-# player fresh by dropping inventory.json into a repo instead of hand-
-# assembling HTML (the v2.1.1 independent runs showed hand-assembly introduces
-# transcription defects).
+# rebuilds the self-contained playlist page, runs the 34-check verifier (must
+# print ALL PASS), the 11-case mutation gate and the offline LFS/encoding
+# fixture, then commits the page back to the default branch — so a user can
+# keep a folder player fresh by dropping inventory.json into a repo instead
+# of hand-assembling HTML (the v2.1.1 independent runs showed hand-assembly
+# introduces transcription defects).
 #
 # To use in YOUR media repo:
 #   1. Copy this file to .github/workflows/build-playlist.yml.
@@ -51,7 +51,7 @@ env:
   SKILL_REF: main           # tag / commit SHA / branch of nordeim/my-pi-agent
   FETCH_INVENTORY: "false"  # "true" = refresh inventory.json from the API each run
   FETCH_TOKEN: "GITHUB_TOKEN"  # name of a runtime env var with a token, or "" for anonymous
-  SKIP_MUTATIONS: "false"    # "true" = skip the 9-case mutation gate (explicit,
+  SKIP_MUTATIONS: "false"    # "true" = skip the 11-case mutation gate (explicit,
                              # loudly-disclosed opt-out for high-frequency CI;
                              # local validation runs should keep the gate)
 
@@ -82,28 +82,28 @@ jobs:
         run: |
           args=()
           if [ -n "$FETCH_TOKEN" ]; then args+=(--token-env "$FETCH_TOKEN"); fi
-          python scripts/fetch_inventory.py --repo "${GITHUB_REPOSITORY}" --ref "${REF}" \
+          python3 scripts/fetch_inventory.py --repo "${GITHUB_REPOSITORY}" --ref "${REF}" \
             --path "${FOLDER}" --out inventory.json "${args[@]}"
 
       - name: Build and verify
         run: |
-          python scripts/build_player.py inventory.json \
+          python3 scripts/build_player.py inventory.json \
             --repo "${GITHUB_REPOSITORY}" --ref "${REF}" --path "${FOLDER}" \
             --template assets/player-template.html \
             --out "${PAGE}" --lfs-check
-          python verify.py "${PAGE}" "${PAGE}.inventory.json"   # exit 0 = ALL PASS
+          python3 verify.py "${PAGE}" "${PAGE}.inventory.json"   # exit 0 = ALL PASS
 
-      - name: Mutation gate (each of the 9 cases must trip its named check)
+      - name: Mutation gate (each of the 11 cases must trip its named check)
         if: env.SKIP_MUTATIONS != 'true'
-        run: python scripts/mutate.py --page "${PAGE}" --inventory "${PAGE}.inventory.json" --all
+        run: python3 scripts/mutate.py --page "${PAGE}" --inventory "${PAGE}.inventory.json" --all
 
       - name: Mutation gate skipped (disclosed — never silent)
         if: env.SKIP_MUTATIONS == 'true'
-        run: echo 'MUTATIONS SKIPPED (SKIP_MUTATIONS=true) — disclosed validation hole; the 32-check verify and LFS fixture gates still run.'
+        run: echo 'MUTATIONS SKIPPED (SKIP_MUTATIONS=true) — disclosed validation hole; the 34-check verify and LFS fixture gates still run.'
 
-      - name: Offline LFS fixture gate
+      - name: Offline LFS/encoding fixture gate
         working-directory: ${{ runner.temp }}
-        run: python "${GITHUB_WORKSPACE}/scripts/fixtures/run_lfs_regression.py"
+        run: python3 "${GITHUB_WORKSPACE}/scripts/fixtures/run_lfs_regression.py"
 
       - name: Commit the built page
         run: |

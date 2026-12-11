@@ -24,11 +24,12 @@
 | **`innerHTML +=` shipped despite #08** | Old regex matched only direct assignment | Compound-assignment regex; run the mutation evals after any harness edit |
 | **Verify says `OVERRIDDEN: 08 …`** | `--allow-sinks` was used — the only disclosed override for the sink check | The exit code is 0 but 08 failed; manually audit the inline script before shipping, or fix the sink and re-verify |
 | **Sync fails “no usable files” on a hand-built page** | The template's `safe()` was hand-copied and lost the backslash guard (`indexOf('')` instead of `indexOf('\\')`), so `safe()` returns false for EVERY name | Never hand-copy the template script — rebuild from `assets/player-template.html`; verify #15 now asserts both `safe()` guards, so a transcription defect cannot pass |
+| **`python script.py` dies with `SyntaxError: Non-ASCII character`** | `python` is Python 2 on that machine (2.7 cannot parse the scripts’ non-ASCII docstrings) | Use `python3` (every documented command does); `bootstrap.py` also self-guards and exits legibly under any Python < 3.8 |
 | **Verify results look absurd — a regex "matches everything", checks fail en masse, or a mutation "passed" without changing anything** | `verify.py` or the skill files themselves were hand-copied or re-implemented through a lossy channel instead of fetched as bytes — backslashes and regexes got mangled (the v2.2 audit's meta-failure) | Never re-implement or hand-copy the toolchain: fetch byte-exact, verify `checksums.sha256` (see SKILL.md §8), and run `scripts/run_pipeline.py` so no gate can be skipped |
 | Files missing from the list | >1,000 entries, or UI truncation | `fetch_inventory.py` Trees walk; check `truncated` |
 | Legitimate files missing after Sync | Over-strict filename allow-list | Minimal validation only; report skipped names |
 | Baked list works, Sync breaks | Path segments unencoded, or `encodeURI` used | Encode every segment; `encodeURIComponent` for names |
-| Baked and synced URLs differ | Python `quote` vs JS `encodeURIComponent` | `safe="!*'()"` in the builder |
+| Baked and synced URLs differ | Python `quote` vs JS `encodeURIComponent` | `safe="!*'()"` in the builder — gated from both sides since v2.6.0: verify #23 (template bytes) + #33 (sidecar recompute), mutation 10, fixture L13/L14 |
 | Baked and synced rows look different | Only one side was edited (P8) | Mirror builder row emission and `row()`, then rebuild |
 | Page loads but no JS runs | Inline script edited after build | Rebuild so the CSP hash matches |
 | Footer date is stale | Date hand-written into the template | Use `{{FOOTER}}`/`{{DATE}}`; `--date` for reproducible rebuilds |
@@ -37,7 +38,7 @@
 | Sync hangs | No timeout | `AbortController` + 10 s abort |
 | `av10` sorts before `av2` | Lexicographic sort | Natural key with digit-run splitting |
 | Probe reports `html` | Wrong ref/path, or file deleted | Re-enumerate; check the branch |
-| Sync refuses: "listing hit the Contents API 1,000-entry cap" | The folder grew past the 1,000-entry Contents cap between build and Sync — the guard refuses instead of silently truncating (verify #31) | Rebuild with `fetch_inventory.py` (its Trees walk has no cap) and re-deliver |
+| Sync refuses: "listing hit the Contents API 1,000-entry cap" | The folder grew past the 1,000-entry Contents cap between build and Sync — the guard refuses instead of silently truncating (verify #31) | Rebuild with `fetch_inventory.py` (its Trees walk has no cap) and re-deliver; the page disables its own Sync button when the cap fires (v2.6.0) — rebuilding is the only remedy, the Trees walk is build-time only |
 | Status shows "Script failed integrity …" at load | The saved copy's inline script was corrupted in transit (CSP hash no longer matches, JS died silently) | Re-save the file and check its SHA-256 against the published digest, or rebuild — the sentinel names the defect the baked rows cannot |
 | A filename containing a backslash is skipped and reported | `safe()`/`safe_name()` reject `\\` deliberately (GitHub permits it, but it is the Windows path separator and a cross-platform hazard) | Deliberate skip-and-report (P7-honest); percent-encoding backslashes instead is a possible future change, not today's behavior |
 
@@ -97,6 +98,8 @@ one). The recipe:
   Contents route (0 via raw when raw is healthy — prefer it); cache the verified tree or the
   inventory outside ephemeral storage where possible (`--inventory` reuses a listing, and
   `bootstrap.py` is resumable — files whose sha256 already matches are never re-fetched).
+  With neither git nor a local script available (API-only cold start), the two-file base64
+  recipe is in SKILL.md §8 — no improvisation needed.
 - **Per-call caps: run the stages individually.** `fetch_inventory.py`, `build_player.py`,
   `verify.py`, `mutate.py --all` and `fixtures/run_lfs_regression.py` are separate commands
   whose outputs land in files — a killed call loses nothing but the call itself. This is a
@@ -112,7 +115,7 @@ publish the media to a CDN they control. Public mirrors such as jsDelivr exist b
 media through a third party; they are out of scope by default and must be an explicit,
 disclosed user choice. To keep the page rebuilt and verified automatically — or to build
 without a local Python environment — adapt `assets/build-playlist.yml`: commit `inventory.json`
-to the media repo and the Action builds, verifies (32 checks) and commits the page.
+to the media repo and the Action builds, verifies (34 checks) and commits the page.
 
 ## Related skills — do not conflate
 

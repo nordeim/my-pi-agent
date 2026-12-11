@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """Optional build-time network pre-flight for one or more media URLs.
 
 The Python sibling of the page's JS "Test playback" probe (v2.2 audit S6):
@@ -9,7 +10,7 @@ contexts with egress. Build-time tooling only: the generated page itself
 stays zero-dependency.
 
 Usage:
-  python scripts/preflight.py URL [URL ...] [--bytes N]
+  python3 scripts/preflight.py URL [URL ...] [--bytes N]
 
 Each URL gets: HTTP status, the four playback-relevant headers, whether the
 host honoured Range (206) or ignored it (200 — the read stays bounded either

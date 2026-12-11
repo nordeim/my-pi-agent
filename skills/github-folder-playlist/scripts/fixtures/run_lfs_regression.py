@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
-"""Synthetic Git LFS regression fixture for github-folder-playlist (closes G2).
+# -*- coding: utf-8 -*-
+"""Synthetic Git LFS + name-encoding regression fixture for github-folder-playlist.
 
 Runs the REAL build_player.probe_lfs()/main() against a local HTTP stand-in for
 raw.githubusercontent.com. Only the transport is substituted (URL -> 127.0.0.1);
 cfg, sidecar and page hrefs stay canonical, so verify.py runs unmodified.
+Since v2.6.0 (v2.5.0 audit F3) it also gates the name-encoding parity: L13
+builds a unicode/space/!*'() inventory and asserts the exact percent-encoded
+bytes, and L14 drifts the builder's JSSAFE set to prove verify check 33 fails.
 
 Usage:
-  python scripts/fixtures/run_lfs_regression.py --skill-dir . [--slow] [--json report.json]
+  python3 scripts/fixtures/run_lfs_regression.py --skill-dir . [--slow] [--json report.json]
 
 Exit 0 = every case behaved as specified | 1 = a case deviated | 2 = setup failure.
 Standard library only. No credentials. Refuses any non-fixture URL.
 """
-import argparse, contextlib, hashlib, importlib.util, io, json, re, socket, struct
+import argparse, contextlib, hashlib, html, importlib.util, io, json, re, socket, struct
 import subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 RAW = "https://raw.githubusercontent.com/"
 MED = "https://media.githubusercontent.com/media/"
@@ -58,6 +63,11 @@ def build_fixtures():
         "720.av8.mp4": ent(mp4_stub(1024), "range"),
         "720.av9.mp4": ent(pointer("720.av9.mp4", 5000000), "hang"),
         "README.md": ent(b"# fixture\n" + b"x" * 32, "range"),
+        # v2.5.0 audit F3: the encoding-parity names (all >= 1 KB real media —
+        # no LFS suspects, so L13 never touches the network).
+        "space file (1).mp4": ent(mp4_stub(2048), "range"),
+        "torture !*'()@&=#?.mp4": ent(mp4_stub(2048), "range"),
+        "Ünïcødé 中文.mp4": ent(mp4_stub(2048), "range"),
     }
 
 
@@ -68,7 +78,8 @@ class H(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        name = self.path.lstrip("/").split("?")[0]
+        # percent-decoded: probes arrive with quote(safe="!*'()")-encoded paths
+        name = unquote(self.path.lstrip("/").split("?")[0])
         entry = FIX.get(name)
         if entry is None:
             self.send_error(404)
@@ -176,11 +187,13 @@ def run_verify(skill, page, inv, extra=()):
 
 
 def rows(page):
-    html = Path(page).read_text(encoding="utf-8")
+    html_ = Path(page).read_text(encoding="utf-8")
     out = {}
-    for name, inner in re.findall(r'<li class="item" data-name="([^"]+)"[^>]*>(.*?)</li>', html, re.S):
-        out[name] = {"tags": re.findall(r'<span class="tag">([^<]*)</span>', inner),
-                     "cls": (re.search(r'<a class="(\w+)"', inner) or [None, "?"])[1]}
+    # html.unescape: data-name/tag text carries &amp;/&#x27; when a filename
+    # contains & or ' (the v2.6.0 encoding-parity names do).
+    for name, inner in re.findall(r'<li class="item" data-name="([^"]+)"[^>]*>(.*?)</li>', html_, re.S):
+        out[html.unescape(name)] = {"tags": re.findall(r'<span class="tag">([^<]*)</span>', inner),
+                                    "cls": (re.search(r'<a class="(\w+)"', inner) or [None, "?"])[1]}
     return out
 
 
@@ -209,6 +222,15 @@ CASES = [
       "1080.av2.mp4": (False, "raw", ["1080p"]),
       "1080.av10.mp4": (True, "media", ["LFS", "1080p"]),
       "README.md": (False, "raw", [])}, []),
+    # v2.5.0 audit F3: adversarial names — space, !*'()@&=#?, unicode — all
+    # real media >= 1 KB (no suspects, no network). Verifies the exact
+    # percent-encoded urls/hrefs both in sidecar and page bytes.
+    ("L13", ["1080.av1.mp4", "space file (1).mp4", "torture !*'()@&=#?.mp4", "Ünïcødé 中文.mp4"],
+     ["--lfs-check"], 0, 0, None,
+     {"1080.av1.mp4": (True, "media", ["LFS", "1080p"]),
+      "space file (1).mp4": (False, "raw", []),
+      "torture !*'()@&=#?.mp4": (False, "raw", []),
+      "Ünïcødé 中文.mp4": (False, "raw", [])}, []),
 ]
 XFAIL = {}  # none currently: F15 closed in v2.1.1 — L6 asserts lfs:null + exit 3 + tag LFS?
 
@@ -260,6 +282,15 @@ def main():
                     obs.append(("natural order", order[:3] == ["1080.av1.mp4", "1080.av2.mp4", "1080.av10.mp4"],
                                 str(order)))
                     obs.append(("README is ext", rw.get("README.md", {}).get("cls") == "ext", "ext"))
+                if cid == "L13":
+                    ph = Path(page).read_text(encoding="utf-8")
+                    for n in ("space file (1).mp4", "torture !*'()@&=#?.mp4",
+                              "Ünïcødé 中文.mp4"):
+                        u = BASE + quote(n, safe="!*'()")
+                        rec = next((x for x in sc["files"] if x["name"] == n), {})
+                        obs.append(("enc url %s" % n[:14], rec.get("url") == u, str(rec.get("url"))))
+                        obs.append(("enc href %s" % n[:14], html.escape(u, quote=True) in ph,
+                                    html.escape(u, quote=True)))
                 if cid in ("L1", "L5", "L8", "L10"):
                     vr, vf = run_verify(skill, page, "lfs_inv.json")
                     obs.append(("raw-inv red", vr == 1, "exit %s failed=%s" % (vr, vf)))
@@ -288,6 +319,35 @@ def main():
     print("L11  %-9s error-object guard exit=%s" % ("PASS" if ok11 else "FAIL", code))
     if not ok11:
         deviations.append("L11")
+
+    # L14 (v2.5.0 audit F3): builder-side encoding drift. If build_player's
+    # JSSAFE stops matching verify.enc's "!*'()" set (the quote <->
+    # encodeURIComponent parity), checks 03/25 cannot catch it — sidecar urls
+    # and page hrefs drift together — but verify check 33 recomputes with
+    # verify's OWN enc() and must fail. Patching JSSAFE simulates the drift.
+    inv14 = [{"name": n, "path": PATH + "/" + n, "size": len(FIX[n][0]),
+              "sha": hashlib.sha1(FIX[n][0]).hexdigest(), "type": "file"}
+             for n in ("space file (1).mp4", "torture !*'()@&=#?.mp4")]
+    Path("lfs_inv.json").write_text(json.dumps(inv14), encoding="utf-8")
+    m14 = load_builder(skill / "scripts" / "build_player.py")
+    install_shim(m14, port)
+    m14.JSSAFE = ""            # the simulated drift: quote()'s default safe set
+    old = sys.argv
+    sys.argv = ["build_player.py", "lfs_inv.json", "--repo", REPO, "--ref", REF,
+                "--path", PATH, "--template", str(skill / "assets" / "player-template.html"),
+                "--out", "lfs_L14.html", "--date", "2026-12-05"]
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        code14 = m14.main()
+    sys.argv = old
+    if Path("lfs_L14.html").exists():
+        v14, failed14 = run_verify(skill, "lfs_L14.html", "lfs_L14.html.inventory.json")
+    else:
+        v14, failed14 = 2, []
+    ok14 = code14 == 0 and v14 == 1 and "33" in failed14
+    print("L14  %-9s builder-encoding drift: build exit=%s verify=%s failed=%s"
+          % ("PASS" if ok14 else "FAIL", code14, v14, ",".join(failed14) or "NONE"))
+    if not ok14:
+        deviations.append("L14")
     print("refused non-fixture URLs: %d (must be 0)" % len(REFUSED))
     if REFUSED:
         deviations.append("network-isolation")

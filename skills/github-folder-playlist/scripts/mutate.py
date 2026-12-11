@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Apply the skill's nine mutation cases by exact source-byte match.
+# -*- coding: utf-8 -*-
+"""Apply the skill's eleven mutation cases by exact source-byte match.
 
 Closes the v2.2 audit's silent no-op hole (P1): the break-safe-guard mutation
 expressed in prose ("replace indexOf('\\') with indexOf('')") collapses to the
@@ -9,9 +10,9 @@ and exits non-zero when a target is absent or ambiguous — a mutation can
 never silently no-op.
 
 Usage:
-  python scripts/mutate.py --page player.html --out mutant.html --case rename-row
+  python3 scripts/mutate.py --page player.html --out mutant.html --case rename-row
       [--inventory player.html.inventory.json]
-  python scripts/mutate.py --page player.html --inventory player.html.inventory.json --all
+  python3 scripts/mutate.py --page player.html --inventory player.html.inventory.json --all
 
 --inventory runs scripts/verify.py against the mutated page and requires the
 case's named check to FAIL (inclusion semantics per evals.json: the named
@@ -46,14 +47,24 @@ CASES = [
      "", "26"),
     ("break-safe-guard", r"n.indexOf('\\')<0", r"n.indexOf('')<0", "15"),
     ("drop-sync-cap",
-     " if(d.length>=1000)throw new Error('listing hit the Contents API 1,000-entry cap"
-     " - rebuild required');\n", "", "31"),
+     " if(d.length>=1000){dead=true;throw new Error('listing hit the Contents API 1,000-entry cap"
+     " - rebuild required');}\n", "", "31"),
     ("drop-sentinel",
      '<script id="integrity">\n\'use strict\';\n'
      'window.__gfp||function(){var s=document.getElementById(\'status\');if(s)'
      '{s.className=\'warn\';s.textContent=\'Script failed integrity - the saved copy may '
      'be corrupted in transit; rebuild or re-copy it.\';}}();\n</script>\n',
      "", "32"),
+    # v2.5.0 audit F3: the encoding-parity gotcha becomes a gated mutation —
+    # swapping encodeURIComponent for encodeURI in row() is exactly the baked-
+    # vs-synced URL divergence the parity exists to prevent (names with spaces
+    # still encode, but ?&=#@ and friends stop being escaped).
+    ("break-encoding-parity", "a.href=(f.lfs?C.media:C.raw)+encodeURIComponent(f.name);",
+     "a.href=(f.lfs?C.media:C.raw)+encodeURI(f.name);", "23"),
+    # v2.5.0 audit F4: an artifact that no longer self-identifies its builder
+    # (the versioned generator comment) must fail verification.
+    ("strip-generator", "<!-- built with github-folder-playlist 2.6.0 -->\n",
+     "", "34"),
 ]
 BY_ID = {c[0]: c for c in CASES}   # id -> (find, replacement, named check)
 
@@ -92,7 +103,7 @@ def main():
     ap.add_argument("--case", choices=[c[0] for c in CASES])
     ap.add_argument("--inventory", help="sidecar (or inventory) to verify the mutant against")
     ap.add_argument("--all", dest="run_all", action="store_true",
-                    help="run all nine cases and verify each (requires --inventory)")
+                    help="run all eleven cases and verify each (requires --inventory)")
     a = ap.parse_args()
     if (a.run_all and (a.case or a.out)) or (not a.run_all and not (a.case and a.out)):
         print("ERROR: give either --all, or --case NAME --out FILE", file=sys.stderr)
@@ -128,8 +139,9 @@ def main():
                                                check, "TRIPPED" if hit else "NOT TRIPPED"))
                 if not hit:
                     holes.append(cid)
-        print("RESULT: %d/9 applied, %d/9 named checks tripped%s"
-              % (9 - len(refused), 9 - len(holes + refused),
+        print("RESULT: %d/%d applied, %d/%d named checks tripped%s"
+              % (len(CASES) - len(refused), len(CASES),
+                 len(CASES) - len(holes + refused), len(CASES),
                  "" if not (refused or holes) else " — %s" % ", ".join(refused + holes)))
         if refused:
             return 2          # harness/lockstep breakage: a target is gone

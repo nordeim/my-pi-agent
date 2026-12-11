@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """Enumerate a public GitHub folder into inventory.json (Contents API, Trees fallback).
 
 Usage:
-  python scripts/fetch_inventory.py --repo OWNER/REPO --ref main --path media/clips
+  python3 scripts/fetch_inventory.py --repo OWNER/REPO --ref main --path media/clips
       [--out inventory.json] [--trees] [--token-env NAME]
 
 Sends no credentials unless --token-env NAMES an environment variable (a
@@ -21,9 +22,14 @@ from urllib.request import Request, urlopen
 
 API = "https://api.github.com/repos/"
 MEDIA = re.compile(r"\.(mp4|webm|ogv|mov|m4v|mp3|m4a|aac|ogg|opus|wav|flac)$", re.I)
+# v2.5.0 audit F6: every get() is one API request against the shared 60/hour
+# budget; the summary reports the exact spend (run_pipeline.py aggregates it).
+API_REQUESTS = 0
 
 
 def get(url, token=None):
+    global API_REQUESTS
+    API_REQUESTS += 1
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "playlist-recon"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -115,6 +121,7 @@ def main():
                 for k, v in sorted(fams.items()) if len(v) > 1}
     Path(a.out).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({"out": a.out, "enumeration": how, "files": len(files),
+                      "api_requests": API_REQUESTS,
                       "subdirs": sum(1 for e in entries if e.get("type") in ("dir", "tree")),
                       "bytes": sum(sizes), "min": min(sizes) if sizes else 0,
                       "max": max(sizes) if sizes else 0,
