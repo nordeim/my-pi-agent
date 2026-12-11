@@ -46,7 +46,7 @@ components embedded in the patching plan (§4), via the plan's own runbook (§5)
 
 | Runbook | Result |
 |---|---|
-| A. Happy path (live API, `mygithubaccount/misc` `peace/relax4`) | fetch: 38 files, 4 duplicate-SHA pairs, 0 LFS suspects · build exit 0 (sidecar + report) · verify **30/30 ALL PASS** |
+| A. Happy path (live API, `mygithubaccount/misc` `media-repo/folder4`) | fetch: 38 files, 4 duplicate-SHA pairs, 0 LFS suspects · build exit 0 (sidecar + report) · verify **30/30 ALL PASS** |
 | B. Determinism | two builds → identical SHA-256 (`eaecf2f0…`) |
 | C. Error + empty guards | `{"message": …}` → exit 2, no page written; `[]` → exit 2 |
 | D. LFS tri-state | probe unknown → build exit 3, `lfs_probe_failed` listed, verify fails `#27`; probe pointer → exit 0, sidecar, ALL PASS; vs. raw inventory → fails `#03`+`#27` (sidecar requirement proven) |
@@ -106,7 +106,7 @@ Minor consistency fix: SKILL.md's tree comment corrected to the actual
 219-line template.
 
 **Re-verification of the applied files (executed):** live Runbook A on the real
-`mygithubaccount/misc` `peace/relax4` folder — fetch 38 files / 433,150,969 B /
+`mygithubaccount/misc` `media-repo/folder4` folder — fetch 38 files / 433,150,969 B /
 4 duplicate-SHA pairs / 0 LFS suspects, build exit 0 with resolved sidecar,
 verify **30/30 ALL PASS**; plus a 33/33 fixture runbook: deterministic rebuild
 (identical SHA-256), error/empty guards (exit 2), LFS tri-state (exit 3 / 0,
