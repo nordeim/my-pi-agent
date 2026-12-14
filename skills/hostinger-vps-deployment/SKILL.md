@@ -1,8 +1,8 @@
 ---
-name: ledgersg-hostinger-vps-deployment
-description: Deploy LedgerSG (Django 6 API + Next.js 16 web + rootless PostgreSQL 17 + Redis) onto the Hostinger shared VPS (us-bos-web1510, CageFS, no root) and verify it with the full test battery — from SSH recon through PG/Redis/Node installation, schema load, env wiring, services, demo substrate, pytest/vitest/rls_smoke/e2e gates, VPS cleanup, and the final status report. Every workaround for this host's quirks (dead loopback TCP, blocked port 6379, no gcc, 64-CPU worker-farm EAGAIN, thread limits, host freezes) is validated in the exact form given here.
+name: hostinger-vps-deployment
+description: Deploy LedgerSG (Django 6 API + Next.js 16 web + rootless PostgreSQL 17 + Redis) onto the Hostinger shared VPS (us-sfo-web1567, CageFS, no root) and verify it with the full test battery — from SSH recon through PG/Redis/Node installation, schema load, env wiring, services, demo substrate, pytest/vitest/rls_smoke/e2e gates, VPS cleanup, and the final status report. Every workaround for this host's quirks (dead loopback TCP, blocked port 6379, no gcc, 64-CPU worker-farm EAGAIN, thread limits, host freezes) is validated in the exact form given here.
 read_when:
-  - Deploying ledgersg to the Hostinger VPS (194.164.64.163) by SSH
+  - Deploying ledgersg to the Hostinger VPS (195.152.37.123) by SSH
   - Rebuilding/repairing the VPS deployment after a host freeze or daemon death
   - Installing rootless PostgreSQL 17 / Redis / Node on a no-root RHEL9-family shared host
   - Diagnosing "connection refused" to a process that is plainly listening (loopback is down)
@@ -35,8 +35,8 @@ tsc/eslint clean · e2e partially blocked by the cage thread limit
 (§11.1) · cleaned `~/bin` + `~/.profile` · report at
 `~/codebase_deployment_and_testing_status.md`.
 
-**Access:** `ssh -p 65002 -i ~/.ssh/id_ed25519-host-jp890 u413004886@194.164.64.163`
-(workstation-side key path; adjust to yours). Public IP = `194.164.64.163`
+**Access:** `ssh -p 65002 -i ~/.ssh/id_ed25519-host-ed25519 u413004886@195.152.37.123`
+(workstation-side key path; adjust to yours). Public IP = `195.152.37.123`
 — in this skill `$PUBIP` means that address.
 
 ---
@@ -49,7 +49,7 @@ live; each item maps to a compromise later in the procedure.
 
 ### 0.1 Identity of the box
 
-- Hostname `us-bos-web1510.main-hosting.eu`, kernel
+- Hostname `us-sfo-web1567.main-hosting.eu`, kernel
   `5.14.0-687.66.2.el9_8.x86_64` (RHEL 9 / CloudLinux 9 userland). There
   is **no `/etc/os-release`** readable from inside the cage.
 - **No root, no sudo assumed.** No `systemctl`, no `cron`/`crontab`
@@ -373,16 +373,16 @@ validated run — pattern: regex-replace each `KEY=` line):
 | `DB_HOST` | `/home/u413004886/pgrun` (socket dir) | Quirk 1 |
 | `DB_PORT` | `5432` | socket filename embeds the port |
 | `DB_NAME`/`DB_USER`/`DB_PASSWORD` | `ledgersg_dev` / `ledgersg` / `ledgersg_secret_to_change` | §4 |
-| `REDIS_URL` | `redis://:<pass>@194.164.64.163:16379/0` | §5 (password from `~/.redis_pass`) |
-| `ALLOWED_HOSTS` | `localhost,127.0.0.1,194.164.64.163` | needed by patch §8 Patch 1 |
-| `CORS_ALLOWED_ORIGINS` | `http://194.164.64.163:3000,http://localhost:3000` | canonical-host rule |
-| `INVITATION_WEB_URL`, `WEBAUTHN_ORIGIN` | `http://194.164.64.163:3000` | email-claim links / ceremony origin |
-| `WEBAUTHN_RP_ID` | `194.164.64.163` | placeholder — passkeys need HTTPS; will stay dead on plain HTTP |
+| `REDIS_URL` | `redis://:<pass>@195.152.37.123:16379/0` | §5 (password from `~/.redis_pass`) |
+| `ALLOWED_HOSTS` | `localhost,127.0.0.1,195.152.37.123` | needed by patch §8 Patch 1 |
+| `CORS_ALLOWED_ORIGINS` | `http://195.152.37.123:3000,http://localhost:3000` | canonical-host rule |
+| `INVITATION_WEB_URL`, `WEBAUTHN_ORIGIN` | `http://195.152.37.123:3000` | email-claim links / ceremony origin |
+| `WEBAUTHN_RP_ID` | `195.152.37.123` | placeholder — passkeys need HTTPS; will stay dead on plain HTTP |
 | `DEBUG_TOOLBAR` | `false` | dev-only noise on a shared host |
 | `LOG_DIR` | **leave `/var/log/ledgersg`** | a test asserts the documented default (sandbox SKILL convention 3) |
 
 Web: `cp apps/web/.env.example apps/web/.env.local`, then
-`NEXT_PUBLIC_API_URL=http://194.164.64.163:8000`,
+`NEXT_PUBLIC_API_URL=http://195.152.37.123:8000`,
 `NEXT_OUTPUT_MODE=standalone`.
 
 ## 8. Phase 6 — The four host-adaptation patches (VPS copy only)
@@ -418,7 +418,7 @@ env seam (default unchanged):
 ),  # host-adaptation: Redis URL on this VPS via TEST_REDIS_URL
 ```
 
-Run pytest with `TEST_REDIS_URL=redis://:<pass>@194.164.64.163:16379/1`.
+Run pytest with `TEST_REDIS_URL=redis://:<pass>@195.152.37.123:16379/1`.
 
 **Patch 3 — live-DB test DSNs (5 files):** replace
 `host=127.0.0.1 port=5432` with
@@ -483,10 +483,10 @@ Verify **in-box** (workstation curls to these ports are firewalled —
 §0.2.3):
 
 ```bash
-curl -s http://194.164.64.163:8000/api/v1/health/   # {"status":"healthy","database":"connected",...}
+curl -s http://195.152.37.123:8000/api/v1/health/   # {"status":"healthy","database":"connected",...}
 curl -s -o /dev/null -w "%{http_code}\n" http://$PUBIP:8001/api/v1/health/   # 200
-curl -s -o /dev/null -w "%{http_code}\n" http://194.164.64.163:3000/                 # 307 (auth redirect — correct)
-bash scripts/bootstrap_demo_substrate_session40.sh http://194.164.64.163:8000        # exit 0; steps 3b/4a/4b/4c/5 OK
+curl -s -o /dev/null -w "%{http_code}\n" http://195.152.37.123:3000/                 # 307 (auth redirect — correct)
+bash scripts/bootstrap_demo_substrate_session40.sh http://195.152.37.123:8000        # exit 0; steps 3b/4a/4b/4c/5 OK
 ```
 
 First web hit compiles for ~5s (200 normally, occasionally a 500 on
@@ -504,7 +504,7 @@ Manifest for the validated tree: pytest **3594** · vitest **1312**
 
 ```bash
 export PATH="$HOME/bin:$HOME/pgsql/usr/pgsql-17/bin:$PATH"
-export TEST_REDIS_URL="redis://:$(cat ~/.redis_pass)@194.164.64.163:16379/1"
+export TEST_REDIS_URL="redis://:$(cat ~/.redis_pass)@195.152.37.123:16379/1"
 
 # 1) Ruff ×2 + tsc + eslint (taskset or ruff's rayon pool panics: EAGAIN)
 cd ~/ledgersg/apps/backend
@@ -522,7 +522,7 @@ nohup taskset -c 0,1 .venv/bin/python -m pytest -q -rs > /tmp/pytest-full2.log 2
 # 3) rls_smoke against :8001 (repo-ROOT invocation — scripts/ lives at root):
 cd ~/ledgersg
 apps/backend/.venv/bin/python scripts/rls_smoke.py \
-  --base http://194.164.64.163:8001 --backend-log /tmp/backend-8001.log
+  --base http://195.152.37.123:8001 --backend-log /tmp/backend-8001.log
 # expect: 17/17 steps green as ledgersg_app
 
 # 4) vitest (Node 24! under Node 26 one file fails — use ~/node24 via ~/bin):
@@ -560,7 +560,7 @@ headless runs use by default. Then:
 
 ```bash
 cd ~/ledgersg/apps/web
-E2E_API_URL=http://194.164.64.163:8000 PLAYWRIGHT_BASE_URL=http://194.164.64.163:3000 \
+E2E_API_URL=http://195.152.37.123:8000 PLAYWRIGHT_BASE_URL=http://195.152.37.123:3000 \
   CI= taskset -c 0,1 npm run test:e2e:full
 ```
 
@@ -760,7 +760,7 @@ kill $(cat /tmp/daemon-watchdog.pid)      # stop watchdog (services keep running
   data is durable on disk). Redis has `save ''` — a restart
   loses cache contents only, by design (§5).
 
-#### External layer: workstation cron poller (user `pete`)
+#### External layer: workstation cron poller (user `user`)
 
 Installed 2026-12-13 on the operator workstation — an independent
 failure domain from the cage:
@@ -772,13 +772,13 @@ failure domain from the cage:
   The earlier `~/bin/ledgersg-vps-poll.py` + user-crontab incarnation
   was retired 2026-12-14 (the user crontab spool did not survive the
   local reboot anyway — system-managed `/etc/cron.d` is the durable home).
-- **Cron**: `/etc/cron.d/pete-jobs` (root-owned 644, installed via
+- **Cron**: `/etc/cron.d/user-jobs` (root-owned 644, installed via
   `sudo`; daemon `enable --now cron`, verified active+enabled
   across reboots):
-  `*/2 * * * * pete /opt/venv/bin/python3 /home/project/Ledger-SG/docs/hostinger-vps-watchdog-monitor.py`
-  (user `pete`'s own crontab intentionally left empty — no duplicate
+  `*/2 * * * * user /opt/venv/bin/python3 /home/project/Ledger-SG/docs/hostinger-vps-watchdog-monitor.py`
+  (user `user`'s own crontab intentionally left empty — no duplicate
   pollers). Firing proven via journal:
-  `CRON … (pete) CMD (/opt/venv/bin/python3 …/hostinger-vps-watchdog-monitor.py)`
+  `CRON … (user) CMD (/opt/venv/bin/python3 …/hostinger-vps-watchdog-monitor.py)`
   on even-minute boundaries.
 - **Each run**: probes the public domain health URL independently,
   then SSHes in for the watchdog `--status` table + heartbeat age.
@@ -793,7 +793,7 @@ failure domain from the cage:
 - **Proven**: manual run all-UP; killed watchdog+guard → at 163s
   stale the poller revived both via tier 1 (new pids
   1495080/1494977, heartbeat fresh); cron fired unattended
-  (journal `CRON … (pete) CMD (…ledgersg-vps-poll.py)` + poll log
+  (journal `CRON … (user) CMD (…ledgersg-vps-poll.py)` + poll log
   line on the next even minute).
 - **Limits**: requires the workstation powered/on-network; cannot
   resurrect a frozen/unreachable VPS (logs ALERT; revives on
@@ -1113,7 +1113,7 @@ sleep 2
 python3 - <<'PY'
 import socket
 pw = open('/home/u413004886/.redis_pass').read().strip()
-s = socket.socket(); s.settimeout(5); s.connect(('194.164.64.163', 16379))
+s = socket.socket(); s.settimeout(5); s.connect(('195.152.37.123', 16379))
 print("connected")
 s.sendall(f'*2\r\n$4\r\nAUTH\r\n${len(pw)}\r\n{pw}\r\n'.encode()); print("AUTH ->", s.recv(64).decode().strip())
 s.sendall(b'*1\r\n$4\r\nPING\r\n');   print("PING ->", s.recv(64).decode().strip())
@@ -1127,7 +1127,7 @@ PY
 #!/usr/bin/env bash
 set -u
 cd ~/ledgersg || exit 1
-PUBIP=194.164.64.163
+PUBIP=195.152.37.123
 [ -f apps/backend/.env ] || cp apps/backend/.env.example apps/backend/.env
 PW=$(cat ~/.redis_pass)
 python3 - "$PUBIP" "$PW" <<'PY'
@@ -1194,7 +1194,7 @@ bash -lc 'node --version; psql --version | head -1; python3 --version'
 set -u
 export PATH="$HOME/bin:$HOME/pgsql/usr/pgsql-17/bin:$PATH"
 export LD_LIBRARY_PATH="$HOME/pgsql/usr/pgsql-17/lib:$HOME/pgsql/usr/lib:${LD_LIBRARY_PATH:-}"
-PUBIP=194.164.64.163
+PUBIP=195.152.37.123
 pg_ctl -D ~/pgdata status >/dev/null 2>&1 || pg_ctl -D ~/pgdata -l ~/pgdata/server.log start
 PW=$(cat ~/.redis_pass)
 pgrep -f "redis-server.*16379" >/dev/null || \
@@ -1397,9 +1397,9 @@ logs `/tmp/bridge-web.log` / `/tmp/bridge-api.log`):
 
 ```bash
 python3 ~/ledgersg/scripts/daemonize.py bridge-web /tmp/bridge-web.log "$HOME" \
-  /usr/bin/bash -lc "exec python3 $HOME/unixbridge.py $HOME/pgrun/web.sock 194.164.64.163 3000"
+  /usr/bin/bash -lc "exec python3 $HOME/unixbridge.py $HOME/pgrun/web.sock 195.152.37.123 3000"
 python3 ~/ledgersg/scripts/daemonize.py bridge-api /tmp/bridge-api.log "$HOME" \
-  /usr/bin/bash -lc "exec python3 $HOME/unixbridge.py $HOME/pgrun/api.sock 194.164.64.163 8000"
+  /usr/bin/bash -lc "exec python3 $HOME/unixbridge.py $HOME/pgrun/api.sock 195.152.37.123 8000"
 ```
 
 ### A.11 PHP front-controller proxy (public_html/index.php)
@@ -1455,7 +1455,7 @@ if (!empty($_SERVER['HTTP_UPGRADE']) && strtolower($_SERVER['HTTP_UPGRADE']) ===
 
 $isApi        = ($path === '/api' || strpos($path, '/api/') === 0);
 $sockPath     = $isApi ? '/home/u413004886/pgrun/api.sock' : '/home/u413004886/pgrun/web.sock';
-$upstreamHost = $isApi ? '194.164.64.163:8000' : '194.164.64.163:3000';
+$upstreamHost = $isApi ? '195.152.37.123:8000' : '195.152.37.123:3000';
 
 $errno = 0; $errstr = '';
 $fp = @stream_socket_client('unix://' . $sockPath, $errno, $errstr, 10);
@@ -1543,7 +1543,7 @@ foreach ($respHeaders as [$n, $v]) {
     if (in_array($ln, $hop, true)) { continue; }
     if ($ln === 'location') {
         $v = str_replace(
-            ['http://194.164.64.163:3000', 'http://194.164.64.163:8000'],
+            ['http://195.152.37.123:3000', 'http://195.152.37.123:8000'],
             'https://' . ($_SERVER['HTTP_HOST'] ?? ''),
             $v
         );
@@ -1670,7 +1670,7 @@ import time
 from datetime import datetime
 
 HOME = "/home/u413004886"
-PUBIP = "194.164.64.163"
+PUBIP = "195.152.37.123"
 PGDATA = f"{HOME}/pgdata"
 PGRUN = f"{HOME}/pgrun"
 REDIS_BIN = f"{HOME}/redis/root/usr/bin/redis-server"

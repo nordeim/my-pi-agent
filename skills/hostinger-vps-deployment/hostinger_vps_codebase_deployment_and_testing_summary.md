@@ -1,7 +1,7 @@
 Objective
-- Deploy LedgerSG from GitHub repo https://github.com/nordeim/ledgersg.git to Hostinger VPS 194.164.64.163 via SSH, run tests per docs/session_412.md, clean up unused binaries/data, update Node to v24.24.0, and distill the whole process into a reusable SKILL.md.
+- Deploy LedgerSG from GitHub repo https://github.com/nordeim/ledgersg.git to Hostinger VPS 195.152.37.123 via SSH, run tests per docs/session_412.md, clean up unused binaries/data, update Node to v24.24.0, and distill the whole process into a reusable SKILL.md.
 Requirements
-- SSH: ssh -p 65002 u413004886@194.164.64.163 -i /home/pete/.ssh/id_ed25519-host-jp890
+- SSH: ssh -p 65002 u413004886@195.152.37.123 -i /home/user/.ssh/id_ed25519-host-ed25519
 - Proceed on best judgment for open questions/decisions without blocking on the user.
 - Final deployment report must be at ~/codebase_deployment_and_testing_status.md on the VPS.
 - Cleanup: rm -rf old/unused PG binary+data folders, keep only what the final ledgersg deployment needs; clean/re-link ~/bin; re-link node24 (node, npm, npx) in ~/bin; delete unused redis folders; clean PATH/LD_LIBRARY_PATH in VPS ~/.profile.
@@ -9,9 +9,9 @@ Requirements
 - SKILL.md named ledgersg-hostinger-vps-deployment_SKILL.md: start with discovered Hostinger VPS OS environment/quirks/compromises, validated step-by-step procedure with snippets, end with lessons/pitfalls, appendix with bash/python installation scripts for third-party binaries in fenced code blocks.
 Decisions
 - Dedicated PG cluster ~/pgdata on :5432, socket ~/pgrun; pre-existing stopped ~/pgdata2:5433 left untouched initially (deleted in cleanup) because repo scripts assume :5432 and its contents were unknown.
-- PostgreSQL via Unix socket (DB_HOST=/home/u413004886/pgrun) everywhere because loopback TCP is dead on this CageFS host (connect to own 127.0.0.1 listener = ECONNREFUSED); servers bind 0.0.0.0, clients use public IP 194.164.64.163 hairpin.
+- PostgreSQL via Unix socket (DB_HOST=/home/u413004886/pgrun) everywhere because loopback TCP is dead on this CageFS host (connect to own 127.0.0.1 listener = ECONNREFUSED); servers bind 0.0.0.0, clients use public IP 195.152.37.123 hairpin.
 - Redis built from source with zig cc (make -j1 CC="$HOME/zig/zig cc" MALLOC=libc), sequential only, because no gcc/cc/clang exists, g++ -x c breaks Redis Lua deps, parallel zig fails SystemResources.
-- Redis on TCP :16379 + requirepass (~/.redis_pass, mode 600), REDIS_URL=redis://:<pass>@194.164.64.163:16379/0, because port 6379 is cage-blocked and unix:// REDIS_URL breaks Celery backend/broker tests.
+- Redis on TCP :16379 + requirepass (~/.redis_pass, mode 600), REDIS_URL=redis://:<pass>@195.152.37.123:16379/0, because port 6379 is cage-blocked and unix:// REDIS_URL breaks Celery backend/broker tests.
 - Dev-path serving (Django runserver + next dev --webpack, taskset-pinned) bound 0.0.0.0, reached via public IP; production hardening (gunicorn/nginx/systemd) deferred — no root/sudo/systemd.
 - Next dev with --webpack (Turbopack inotify dies in CageFS) and taskset -c 0,1 for Next/vitest/ruff/pytest/Playwright (64 visible CPUs → worker-farm EAGAIN/pthread_create failures).
 - Node 24.x in ~/node24 (not Node 26) because Node 26 breaks one vitest file (localStorage shadowed); originally v24.11.0, later updated to v24.24.0 at user request.
@@ -25,7 +25,7 @@ Completed
 - Redis 7.2.5 built with zig cc, binary at ~/redis/root/usr/bin/redis-server, data ~/redis/data; verified AUTH +OK / PING +PONG / SELECT +OK on :16379.
 - Backend venv ~/ledgersg/apps/backend/.venv (Python 3.13.18, Django 6.0.10); web npm install clean (0 vulns); Playwright chromium-1208 full + headless shell + ffmpeg installed.
 - Services started via scripts/daemonize.py: backend :8000 (ledgersg role), backend :8001 (ledgersg_app), web :3000 (next dev --webpack, taskset); in-box health verified 200/200/307 repeatedly (after restarts).
-- Demo substrate bootstrapped via scripts/bootstrap_demo_substrate_session40.sh http://194.164.64.163:8000 — exit 0 (bank account, invoice, APPROVED credit note, F5 return).
+- Demo substrate bootstrapped via scripts/bootstrap_demo_substrate_session40.sh http://195.152.37.123:8000 — exit 0 (bank account, invoice, APPROVED credit note, F5 return).
 - Tests: pytest first run 3564 passed/29 failed/1 skipped → root-caused all 29 to host topology → targeted rerun 29/29 passed → full clean rerun 3593 passed, 1 skipped, skip cleared separately with PGBIN_PSQL+DB_HOST env → effectively 3594/3594. vitest 1311/1312 under Node 26; the 1 failure passes 19/19 under Node 24 (file src/lib/__tests__/api-client-auth.test.ts) → effectively 1312/1312 (also re-verified 19/19 under v24.24.0). rls_smoke 17/17 as ledgersg_app against :8001. Ruff (both gates), tsc --noEmit, eslint all clean (exit 0).
 - Cleanup done (~940MB freed): deleted ~/pgdata2, ~/pgrun2, ~/redis-build{,2,3}, ~/zig, ~/zig.tar.xz, ~/node-v26.15.0-linux-x64, ~/node24.tar.xz, ~/client.rpm, ~/libs.rpm, ~/server.rpm, ~/contrib174.rpm, ~/debian-binary; kept ~/pgsql, ~/pgdata, ~/pgrun, ~/redis, ~/node24, ~/ledgersg, ~/tools, ~/.venv, small pg-*.sh/md + extract_rpm.py.
 - ~/bin re-linked: node/npm/npx/corepack → ~/node24/bin/*; all PG tools → ~/pgsql/usr/pgsql-17/bin/* (were broken links to nonexistent usr/lib/postgresql/17/bin); bogus * symlink removed; no broken links remain.
@@ -40,9 +40,9 @@ Blocked
 - Public internet reachability on :8000/:8001/:3000 unverified/blocked: in-box curls via public IP succeed (200/307) but workstation curls time out — Hostinger appears to drop inbound non-standard ports. Public access needs Apache domain proxy on 80/443 (~/domains/<domain>/public_html exists) — not configured (no domain specified).
 - No reboot persistence possible: host has no crontab/cron/at/systemctl binaries (crontab: command not found); daemons were repeatedly killed during host freezes/load storms and needed manual restarts (PG died twice with could not fork … Resource temporarily unavailable).
 Next Move
-1. If continuing: verify services in-box (curl http://194.164.64.163:8000/api/v1/health/, :8001, :3000/); restart per SKILL Appendix A.9 if down (PG pg_ctl -D ~/pgdata start, Redis with ~/.redis_pass, daemonize backends/web).
+1. If continuing: verify services in-box (curl http://195.152.37.123:8000/api/v1/health/, :8001, :3000/); restart per SKILL Appendix A.9 if down (PG pg_ctl -D ~/pgdata start, Redis with ~/.redis_pass, daemonize backends/web).
 2. If user wants public access: configure Apache reverse proxy on their Hostinger domain (80/443) to the services, then production hardening per report §8 / SKILL §13.1 (production settings, DEBUG=false, real SECRET_KEY, gunicorn/standalone build, rotate ledgersg_app + Redis passwords, HTTPS WebAuthn origin).
-3. If retrying e2e: use headless-shell default config (no launchOptions), Node 24, CI= empty, PLAYWRIGHT_BASE_URL=http://194.164.64.163:3000, run in quiet load windows; expect resize-test failures from cage thread limits and record honestly.
+3. If retrying e2e: use headless-shell default config (no launchOptions), Node 24, CI= empty, PLAYWRIGHT_BASE_URL=http://195.152.37.123:3000, run in quiet load windows; expect resize-test failures from cage thread limits and record honestly.
 4. Optionally upstream the two env-seam patches (ALLOWED_HOSTS in development.py, TEST_REDIS_URL in testing.py) — recommended in report, not done.
 Relevant Files
 - /home/project/Ledger-SG/ledgersg-hostinger-vps-deployment_SKILL.md: final distilled deployment skill (local copy; also on VPS at ~/ledgersg-hostinger-vps-deployment_SKILL.md)
@@ -53,14 +53,14 @@ Relevant Files
 - ~/node24 (VPS): Node v24.24.0 install; ~/bin/node|npm|npx symlinks point here
 - ~/.profile + ~/.profile.bak-20261213 (VPS): cleaned profile and its backup
 - ~/ledgersg/apps/backend/.env (VPS): socket DB_HOST, TCP Redis URL, public-IP CORS/hosts (contains secrets — do not print)
-- ~/ledgersg/apps/web/.env.local (VPS): NEXT_PUBLIC_API_URL=http://194.164.64.163:8000
+- ~/ledgersg/apps/web/.env.local (VPS): NEXT_PUBLIC_API_URL=http://195.152.37.123:8000
 - /tmp/opencode/deploy/step*.sh (workstation): all deployment step scripts used (step1–step51), pattern: write locally → scp to VPS /tmp/stepN.sh → bash it
 - docs/DEPLOYMENT.md, docs/ledgersg-dev-sandbox-setup-and-configation_SKILL.md, docs/session_412.md (repo): canonical deploy guide, sandbox-skill twin, and the test matrix (pytest 3594/vitest 1312/e2e 86/rls_smoke 17/17) this deployment reproduced
 Important Context
-- Host quirks (VPS): CageFS shared RHEL9; loopback TCP dead (bind OK, connect ECONNREFUSED even same-process) — use Unix sockets or public-IP hairpin (194.164.64.163, bind 0.0.0.0); port 6379 blocked (use 16379); inbound internet to non-standard ports firewalled (in-box curls OK, workstation curls to :8000/:3000 time out; SSH :65002 works externally); no gcc/cc/clang (only g++ 11.5 + make — g++ -x c breaks Redis Lua build, use zig cc -j1); 64 CPUs visible → worker farms die EAGAIN/pthread_create (11) — wrap heavy tools in taskset -c 0,1; /tmp is noexec; no /etc/os-release, no working ss//proc/net/tcp; host load 25–35 sustained; ~50-min freeze occurred (SSH auth OK but session channel instantly closed, HTTP dead, recovered spontaneously; PG died at could not fork "autovacuum worker": Resource temporarily unavailable).
+- Host quirks (VPS): CageFS shared RHEL9; loopback TCP dead (bind OK, connect ECONNREFUSED even same-process) — use Unix sockets or public-IP hairpin (195.152.37.123, bind 0.0.0.0); port 6379 blocked (use 16379); inbound internet to non-standard ports firewalled (in-box curls OK, workstation curls to :8000/:3000 time out; SSH :65002 works externally); no gcc/cc/clang (only g++ 11.5 + make — g++ -x c breaks Redis Lua build, use zig cc -j1); 64 CPUs visible → worker farms die EAGAIN/pthread_create (11) — wrap heavy tools in taskset -c 0,1; /tmp is noexec; no /etc/os-release, no working ss//proc/net/tcp; host load 25–35 sustained; ~50-min freeze occurred (SSH auth OK but session channel instantly closed, HTTP dead, recovered spontaneously; PG died at could not fork "autovacuum worker": Resource temporarily unavailable).
 - Canonical-host rule here: everything uses the public-IP hostname form (page + API) — mixing localhost/IP breaks the SameSite refresh cookie.
 - VPS host-adaptation patches (uncommitted modifications in ~/ledgersg, git status shows exactly these 8 files): apps/backend/config/settings/development.py (ALLOWED_HOSTS env-driven via _cors_config, wrapped for E501), apps/backend/config/settings/testing.py (cache LOCATION from TEST_REDIS_URL, default unchanged), 5 test files with DSN host=127.0.0.1 → host=/home/u413004886/pgrun (tests/security/test_beat_rls_discovery_p174.py, test_mfa_rls_select_policies_p160.py, test_lister_default_rung_p177.py, test_mfa_rls_write_policies_p147.py, tests/gst/test_reminder_rls_p177.py), apps/web/playwright.config.ts (webServer.url honors PLAYWRIGHT_BASE_URL; launchOptions experiments were reverted — keep stock config + headless shell).
-- Test invocations that worked: pytest single-process only (never -n), taskset -c 0,1 .venv/bin/python -m pytest -q -rs with TEST_REDIS_URL=redis://:<pass>@194.164.64.163:16379/1; clear the one skip with DB_HOST=$HOME/pgrun DB_USER=ledgersg PGBIN_PSQL=$HOME/pgsql/usr/pgsql-17/bin/psql on test_docker_backend_stack_p110.py::TestSchemaFreshBootOrderingP110::test_the_live_on_error_stop_fresh_boot_load; rls_smoke from repo root: apps/backend/.venv/bin/python scripts/rls_smoke.py --base http://194.164.64.163:8001 --backend-log /tmp/backend-8001.log; vitest must run under Node 24 (Node 26 breaks api-client-auth.test.ts P17/FE-L5 via localStorage undefined).
+- Test invocations that worked: pytest single-process only (never -n), taskset -c 0,1 .venv/bin/python -m pytest -q -rs with TEST_REDIS_URL=redis://:<pass>@195.152.37.123:16379/1; clear the one skip with DB_HOST=$HOME/pgrun DB_USER=ledgersg PGBIN_PSQL=$HOME/pgsql/usr/pgsql-17/bin/psql on test_docker_backend_stack_p110.py::TestSchemaFreshBootOrderingP110::test_the_live_on_error_stop_fresh_boot_load; rls_smoke from repo root: apps/backend/.venv/bin/python scripts/rls_smoke.py --base http://195.152.37.123:8001 --backend-log /tmp/backend-8001.log; vitest must run under Node 24 (Node 26 breaks api-client-auth.test.ts P17/FE-L5 via localStorage undefined).
 - Service start pattern: scripts/daemonize.py <name> <log> <cwd> /usr/bin/bash -lc 'exec …' (bare nohup gets reaped); pidfiles /tmp/daemon-{backend,backend8001,web}.pid; logs /tmp/backend.log, /tmp/backend-8001.log, /tmp/web.log (backend log path must stay canonical /tmp/backend.log for e2e/email-token specs).
 - Web dev server must use --webpack (Turbopack inotify dies); if web spins at high CPU after duplicate-server episodes, pkill -f next-server, rm -rf apps/web/.next, restart one instance.
 - Redis password file: ~/.redis_pass on VPS (mode 600, generated via secrets.token_urlsafe(24)); ledgersg_app password is documented dev default CHANGE_ME_IN_PRODUCTION (schema bootstrap seam --set=app_password=…) — 13 RLS tests depend on it.
@@ -220,9 +220,9 @@ pgrep -a -f "postgres|redis-server|runserver|unixbridge|next-server" | cut -c1-1
 echo "== PG log tail =="
 tail -c 2500 ~/pgdata/server.log 2>/dev/null | cut -c1-180
 echo "== backend8000 in-box =="
-curl -s -m 10 -o /dev/null -w "api8000:%{http_code}\n" http://194.164.64.163:8000/api/v1/health/ || echo FAIL
+curl -s -m 10 -o /dev/null -w "api8000:%{http_code}\n" http://195.152.37.123:8000/api/v1/health/ || echo FAIL
 
-$ scp -P 65002 -i /home/pete/.ssh/id_ed25519-host-jp890 /tmp/opencode/deploy/step74-apidiag.sh u413004886@194.164.64.163:/tmp/step74.sh 2>&1 | tail -1; ssh -p 65002 -i /home/pete/.ssh/id_ed25519-host-jp890 -o BatchMode=yes u413004886@194.164.64.163 'bash /tmp/step74.sh' 2>&1 | grep -v "Unsupported option"
+$ scp -P 65002 -i /home/user/.ssh/id_ed25519-host-ed25519 /tmp/opencode/deploy/step74-apidiag.sh u413004886@195.152.37.123:/tmp/step74.sh 2>&1 | tail -1; ssh -p 65002 -i /home/user/.ssh/id_ed25519-host-ed25519 -o BatchMode=yes u413004886@195.152.37.123 'bash /tmp/step74.sh' 2>&1 | grep -v "Unsupported option"
 (67 earlier lines)
 2026-12-13 12:42:32.442 UTC [4148868] HINT:  Future log output will appear in directory "/home/u413004886/pgdata/log".
 2026-12-13 12:46:14.142 UTC [65329] LOG:  redirecting log output to logging collector process
@@ -327,7 +327,7 @@ def main():    ap.add_argument("--once", action="store_true", help="one pass inc
 set -u
 export PATH="$HOME/bin:$HOME/pgsql/usr/pgsql-17/bin:$PATH"
 export LD_LIBRARY_PATH="$HOME/pgsql/usr/pgsql-17/lib:$HOME/pgsql/usr/lib:${LD_LIBRARY_PATH:-}"
-PUBIP=194.164.64.163
+PUBIP=195.152.37.123
 echo "== PG connections now =="
 psql -h ~/pgrun -p 5432 -U ledgersg -d ledgersg_dev -Atc \
   "SELECT 'total='||count(*)||' max='||(SELECT setting FROM pg_settings WHERE name='max_connections') FROM pg_stat_activity;"
@@ -363,7 +363,7 @@ for i in 1 2 3 4; do
 done
 python3 ~/ledgersg_watchdog.py --status; echo "status_exit=$?"
 
-$ python3 -m py_compile /tmp/opencode/deploy/ledgersg_watchdog.py && echo local-compile-ok; scp -P 65002 -i /home/pete/.ssh/id_ed25519-host-jp890 /tmp/opencode/deploy/ledgersg_watchdog.py u413004886@194.164.64.163:/tmp/ledgersg_watchdog.py 2>&1 | tail -1; scp -P 65002 -i /home/pete/.ssh/id_ed25519-host-jp890 /tm…
+$ python3 -m py_compile /tmp/opencode/deploy/ledgersg_watchdog.py && echo local-compile-ok; scp -P 65002 -i /home/user/.ssh/id_ed25519-host-ed25519 /tmp/opencode/deploy/ledgersg_watchdog.py u413004886@195.152.37.123:/tmp/ledgersg_watchdog.py 2>&1 | tail -1; scp -P 65002 -i /home/user/.ssh/id_ed25519-host-ed25519 /tm…
 (27 earlier lines)
 UP   backend8000    HTTP 200
 UP   backend8001    HTTP 200
@@ -422,7 +422,7 @@ echo "== watchdog log tail =="; tail -4 ~/logs/watchdog.log | cut -c1-170
 export PATH="$HOME/bin:$HOME/pgsql/usr/pgsql-17/bin:$PATH"
 python3 ~/ledgersg_watchdog.py --status | grep -c '^UP'
 
-$ scp -P 65002 -i /home/pete/.ssh/id_ed25519-host-jp890 /tmp/opencode/deploy/step77-profile-guardtest.sh u413004886@194.164.64.163:/tmp/step77.sh 2>&1 | tail -1; ssh -p 65002 -i /home/pete/.ssh/id_ed25519-host-jp890 -o BatchMode=yes u413004886@194.164.64.163 'bash /tmp/step77.sh' 2>&1 | grep -v "Unsupported opti…
+$ scp -P 65002 -i /home/user/.ssh/id_ed25519-host-ed25519 /tmp/opencode/deploy/step77-profile-guardtest.sh u413004886@195.152.37.123:/tmp/step77.sh 2>&1 | tail -1; ssh -p 65002 -i /home/user/.ssh/id_ed25519-host-ed25519 -o BatchMode=yes u413004886@195.152.37.123 'bash /tmp/step77.sh' 2>&1 | grep -v "Unsupported opti…
 (39 earlier lines)
 == watchdog log tail ==
 https://hpanel.hostinger.com/ 
@@ -432,7 +432,7 @@ https://hpanel.hostinger.com/
 
 Good idea — that's the external layer this host can't provide for itself. (Note: the guard-revival test from the last step already passed — guard revived a killed watchdog in ~100s; I'll fold the remaining login-revival test into the poller's remediation test.) Checking the local cron setup first:
 +1 command
-No existing crontab for pete, and the cron daemon is currently inactive — I'll write the poller, install the entry, and try to start the daemon. Writing the poller with a three-tier response (observe → login-shell ensure → direct respawn):
+No existing crontab for user, and the cron daemon is currently inactive — I'll write the poller, install the entry, and try to start the daemon. Writing the poller with a three-tier response (observe → login-shell ensure → direct respawn):
 +1 command, 1 edit, 1 thought
 Poller works against the live VPS (7/7 UP, heartbeat 10s). Installing the crontab entry and enabling the cron daemon:
 +1 command, 2 thoughts
@@ -442,19 +442,19 @@ The test caught a real bug in my poller: with all services UP it returned early 
 +1 command, 2 edits, 1 thought
 Tier-1 revival proven end-to-end (poller → login-profile ensure → watchdog+guard respawned, heartbeat fresh). Final proof: cron firing unattended on the next even-minute boundary:
 +1 command, 2 thoughts
-Cron firing proven unattended (journal: pete CMD …ledgersg-vps-poll.py at 22:04:01, all-UP poll logged). Updating both docs — SKILL gets the external-poller subsection, corrected limits, and refreshed A.12 source (guard mode); report gets Addendum 4:
+Cron firing proven unattended (journal: user CMD …ledgersg-vps-poll.py at 22:04:01, all-UP poll logged). Updating both docs — SKILL gets the external-poller subsection, corrected limits, and refreshed A.12 source (guard mode); report gets Addendum 4:
 +2 commands
 Installed and proven. Also note the context: your "API down" report was a second mass-kill at ~13:43 UTC that took the watchdog itself out too — the stack is recovered and now has three revival layers (below).
-Local cron poller (user pete)
-- Script: /home/pete/bin/ledgersg-vps-poll.py (stdlib only, flock-protected against overlap)
-- Crontab: */2 * * * * /usr/bin/python3 /home/pete/bin/ledgersg-vps-poll.py (prior crontab backed up to ~/.crontab.bak-20261213)
+Local cron poller (user user)
+- Script: /home/user/bin/ledgersg-vps-poll.py (stdlib only, flock-protected against overlap)
+- Crontab: */2 * * * * /usr/bin/python3 /home/user/bin/ledgersg-vps-poll.py (prior crontab backed up to ~/.crontab.bak-20261213)
 - Daemon: cron was inactive — now enable --now cron (active + enabled, survives reboot)
 - Log: ~/.local/state/ledgersg-poller/poller.log
 Every 2 minutes it probes the domain health URL independently, then SSHes in for the watchdog's service table + heartbeat age, and responds in tiers: all-UP → log only · some DOWN but heartbeat fresh → WARN (the watchdog owns recovery) · heartbeat stale >120s → revival: tier 1 via login-shell .profile ensure, tier 2 direct daemonize spawn · SSH unreachable → ALERT log.
 Proven, including a bug caught in testing
 1. Manual run: 7/7 UP, heartbeat 10s ✓
 2. Killed watchdog and guard, waited stale (163s): first poller draft returned early on "all UP" without checking staleness — caught and fixed (staleness now checked first), re-ran: tier-1 revival respawned both (new pids 1495080/1494977), heartbeat fresh ✓
-3. Unattended cron firing: journal shows CRON (pete) CMD (…ledgersg-vps-poll.py) on the even-minute boundary with a corresponding all-UP poll line ✓
+3. Unattended cron firing: journal shows CRON (user) CMD (…ledgersg-vps-poll.py) on the even-minute boundary with a corresponding all-UP poll line ✓
 In-cage hardening added alongside
 - Guard process (--guard): revives the watchdog if its heartbeat ages >75s (proven: killed watchdog → guard revived in ~100s)
 - .profile ensure: any SSH login revives watchdog+guard when both are dead (this is what poller tier-1 triggers)
@@ -464,7 +464,7 @@ One honest limit: the poller needs this workstation on/networked, and during a V
 
 ---
 
-$ scp -P 65002 -i /home/pete/.ssh/id_ed25519-host-jp890 /home/project/Ledger-SG/docs/ledgersg-hostinger-vps-deployment_SKILL.md u413004886@194.164.64.163:~/ledgersg-hostinger-vps-deployment_SKILL.md 2>&1 | tail -1; scp -P 65002 -i /home/pete/.ssh/id_ed25519-host-jp890 /h…
+$ scp -P 65002 -i /home/user/.ssh/id_ed25519-host-ed25519 /home/project/Ledger-SG/docs/ledgersg-hostinger-vps-deployment_SKILL.md u413004886@195.152.37.123:~/ledgersg-hostinger-vps-deployment_SKILL.md 2>&1 | tail -1; scp -P 65002 -i /home/user/.ssh/id_ed25519-host-ed25519 /h…
 (8 earlier lines)
 UP   web            HTTP 307
 UP   bridge-web     HTTP/1.1 308 Permanent Redirect
@@ -480,8 +480,8 @@ The cage restarted ~21:30 UTC and the stack self-recovered without manual starts
 One defect found and fixed: watchdog/guard pidfiles pointed at dead PIDs (a flock-refused respawn clobbered the pre-exec pidfile). The watchdog now rewrites its own pidfile after acquiring the flock — redeployed, restarted, pidfile == actual PID for both (2962172 / 2962191).
 Local monitor — relocated per your instruction, installed via sudo
 - Script: /home/project/Ledger-SG/docs/hostinger-vps-watchdog-monitor.py — filled in from your template (previous poller logic, staleness-first ordering, shebang /opt/venv/bin/python3). Nothing cron-driven lives in /tmp anymore — the reboot wiped my /tmp/opencode staging (I recovered the watchdog source from the SKILL embed, which is why it's kept byte-identical).
-- Job: /etc/cron.d/pete-jobs (root-owned 644, installed with sudo tee), exactly your line:
-*/2 * * * * pete /opt/venv/bin/python3 /home/project/Ledger-SG/docs/hostinger-vps-watchdog-monitor.py
-- Old ~/bin/ledgersg-vps-poll.py retired; user pete crontab empty (its spool didn't survive the reboot — another reason cron.d is the durable home); cron daemon active + enabled across the reboot.
-- Proven firing unattended: journal shows CRON (pete) CMD (/opt/venv/bin/python3 …/hostinger-vps-watchdog-monitor.py) at 06:20:01 and 06:22:01, each with an all-UP poll line (heartbeat age 2–3s).
+- Job: /etc/cron.d/user-jobs (root-owned 644, installed with sudo tee), exactly your line:
+*/2 * * * * user /opt/venv/bin/python3 /home/project/Ledger-SG/docs/hostinger-vps-watchdog-monitor.py
+- Old ~/bin/ledgersg-vps-poll.py retired; user user crontab empty (its spool didn't survive the reboot — another reason cron.d is the durable home); cron daemon active + enabled across the reboot.
+- Proven firing unattended: journal shows CRON (user) CMD (/opt/venv/bin/python3 …/hostinger-vps-watchdog-monitor.py) at 06:20:01 and 06:22:01, each with an all-UP poll line (heartbeat age 2–3s).
 Docs updated and hash-synced everywhere (SKILL §13 + refreshed A.12 embed; report Addendum 5). Note the root-level *.md files are symlinks into docs/, so there's a single canonical copy of each.

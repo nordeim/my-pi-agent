@@ -1,7 +1,7 @@
 # LedgerSG — Hostinger VPS Deployment & Testing Status Report
 
 - **Date:** 2026-12-13 (UTC)
-- **Target:** Hostinger shared VPS `194.164.64.163`, SSH user `u413004886`, host `us-bos-web1510.main-hosting.eu`
+- **Target:** Hostinger shared VPS `195.152.37.123`, SSH user `u413004886`, host `us-sfo-web1567.main-hosting.eu`
 - **Source repo:** `https://github.com/nordeim/ledgersg.git` → deployed tree `~/ledgersg` at commit **`2fb03f39`** ("z-sandbox containers refresh", on top of P205 `2e3c1a2d`)
 - **Headline result:** Application **deployed and verified running** (PostgreSQL 17, Redis, Django API ×2, Next.js web, demo substrate). **pytest 3594/3594 ✅ · rls_smoke 17/17 ✅ · vitest 1312/1312 ✅** (the single Node-26-only failure proven by a Node-24 rerun) · ruff/tsc/eslint clean · health endpoints 200/200, web 307. e2e:full is the last gate in flight at this writing (see §4/§9). Mid-run the host froze for ~50 min (SSH session channel + HTTP unresponsive); it recovered on its own — PG had died and was restarted; all state on disk was intact (§7).
 
@@ -14,7 +14,7 @@
 | 1 | **Dedicated PostgreSQL cluster** at `~/pgdata` on port **5432**, socket `~/pgrun` (existing `~/pgdata2`:5433 left untouched) | Docs/scripts assume :5432; the existing cluster was stopped with a stale socket and unknown contents |
 | 2 | **Postgres via Unix socket only** (`DB_HOST=~/pgrun`) | This CageFS host has **loopback TCP down** — even a process connecting to its own 127.0.0.1 listener gets `ECONNREFUSED` (proven in-process). Public-IP hairpin TCP works. Socket is the safe, working path |
 | 3 | **Redis built with `zig cc`** (0.14.1 in `~/zig`), `-j1`, `MALLOC=libc` | No `gcc`/`cc` on the host; `g++ -x c` breaks Redis's Lua deps build |
-| 4 | **Redis on TCP port 16379 + `requirepass`**, bound `0.0.0.0`, URL `redis://:***@194.164.64.163:16379/N` | Port **6379 is blocked** by the host (listener ready, connects refused — verified vs 16379 which works). A `unix://` URL breaks Celery's result-backend/broker contract (13 tests assert `redis://`), so authenticated TCP is the working option. **Security note: see §8.** |
+| 4 | **Redis on TCP port 16379 + `requirepass`**, bound `0.0.0.0`, URL `redis://:***@195.152.37.123:16379/N` | Port **6379 is blocked** by the host (listener ready, connects refused — verified vs 16379 which works). A `unix://` URL breaks Celery's result-backend/broker contract (13 tests assert `redis://`), so authenticated TCP is the working option. **Security note: see §8.** |
 | 5 | **Dev-path serving** (Django `runserver` + Next `next dev --webpack`), bound `0.0.0.0`, reached via public IP | No sudo → no systemd/nginx. This matches the repo's verified dev deployment (session_412 shape) and the e2e runner's expectations. Production hardening steps are listed in §8 |
 | 6 | **Next dev pinned with `taskset -c 0,1`** | With 64 visible CPUs, Next's worker farm spawns until `EAGAIN`; pinning fixes it (also used for vitest/ruff/pytest subprocess gates) |
 | 7 | **Three one-line host-adaptation patches** on the VPS copy only (§6) | `development.py` hardcodes `ALLOWED_HOSTS`; `testing.py` hardcodes `redis://localhost:6379/1`; 5 test files hardcode `host=127.0.0.1` DSNs — all unreachable on this host. Patches are env-driven/socket equivalents, assertions untouched |
@@ -26,14 +26,14 @@
 | PostgreSQL 17.4 (rootless RPM tree `~/pgsql`) | cluster `~/pgdata`, socket `~/pgrun/.s.PGSQL.5432`, listen 127.0.0.1 (socket-only in practice) | roles `ledgersg` (superuser) + `ledgersg_app`; DBs `ledgersg_dev`, `test_ledgersg_dev` |
 | Schema (SQL-First, `database_schema.sql`) | loaded into **both** DBs with `--set=app_password=CHANGE_ME_IN_PRODUCTION` | **42 domain objects / 141 RLS policies** on each DB (matches PAD census 42/141) |
 | Contrib extensions | downloaded exact-match `postgresql17-contrib-17.4-1PGDG.rhel9` RPM, extracted into `~/pgsql` (`pg_trgm`, `btree_gist`, `pgcrypto` were missing from the original extraction and blocked the schema load) | — |
-| Redis 7.2.5 (built from source) | `~/redis/root/usr/bin/redis-server`, data `~/redis/data`, password in `~/.redis_pass` (mode 600) | `194.164.64.163:16379` (auth required) |
+| Redis 7.2.5 (built from source) | `~/redis/root/usr/bin/redis-server`, data `~/redis/data`, password in `~/.redis_pass` (mode 600) | `195.152.37.123:16379` (auth required) |
 | Backend venv | `~/ledgersg/apps/backend/.venv` (Python 3.13.18, Django 6.0.10) | `pip install -e ".[dev]"` ✅ |
 | Web dependencies | `~/ledgersg/apps/web/node_modules` (`npm install`, 0 vulnerabilities) + Playwright chromium-1208 in `~/.cache/ms-playwright` | — |
-| API :8000 (development settings, `ledgersg` role) | daemonized via `scripts/daemonize.py backend /tmp/backend.log`, `0.0.0.0:8000` | `http://194.164.64.163:8000/api/v1/health/` → **200 `{"status":"healthy","database":"connected",…}`** |
+| API :8000 (development settings, `ledgersg` role) | daemonized via `scripts/daemonize.py backend /tmp/backend.log`, `0.0.0.0:8000` | `http://195.152.37.123:8000/api/v1/health/` → **200 `{"status":"healthy","database":"connected",…}`** |
 | API :8001 (`ledgersg_app` role, for rls_smoke) | daemonized `backend8001` → `/tmp/backend-8001.log`, `0.0.0.0:8001` | health **200** |
 | Web :3000 (`next dev --webpack`, taskset-pinned) | daemonized `web` → `/tmp/web.log`, `0.0.0.0:3000` | `GET /` → **307** (auth redirect, expected) |
-| Demo substrate | `scripts/bootstrap_demo_substrate_session40.sh http://194.164.64.163:8000` → **exit 0** (bank account, approved invoice, **APPROVED credit note**, pagination fodder, F5 return COMPUTED) | — |
-| Env files | `apps/backend/.env` (SECRET_KEY rotated from placeholder, `DB_HOST`→socket dir, `REDIS_URL`→TCP+auth :16379, `ALLOWED_HOSTS`/`CORS_ALLOWED_ORIGINS`/`INVITATION_WEB_URL`/`WEBAUTHN_*`→public-IP forms, `DEBUG_TOOLBAR=false`) · `apps/web/.env.local` (`NEXT_PUBLIC_API_URL=http://194.164.64.163:8000`, standalone) | — |
+| Demo substrate | `scripts/bootstrap_demo_substrate_session40.sh http://195.152.37.123:8000` → **exit 0** (bank account, approved invoice, **APPROVED credit note**, pagination fodder, F5 return COMPUTED) | — |
+| Env files | `apps/backend/.env` (SECRET_KEY rotated from placeholder, `DB_HOST`→socket dir, `REDIS_URL`→TCP+auth :16379, `ALLOWED_HOSTS`/`CORS_ALLOWED_ORIGINS`/`INVITATION_WEB_URL`/`WEBAUTHN_*`→public-IP forms, `DEBUG_TOOLBAR=false`) · `apps/web/.env.local` (`NEXT_PUBLIC_API_URL=http://195.152.37.123:8000`, standalone) | — |
 | Repo state on VPS | `git pull` fast-forwarded to `2fb03f39`; working tree dirty **only** with the §6 host-adaptation patches + untracked `.env`/`node_modules`/`.venv` | `git -C ~/ledgersg status` to inspect |
 
 Start/stop summary (all rootless, survive SSH logout; **not** reboot-persistent — see §8):
@@ -51,7 +51,7 @@ Start/stop summary (all rootless, survive SSH logout; **not** reboot-persistent 
 
 ## 3. Host quirks discovered (evidence-backed)
 
-1. **Loopback TCP is dead**: bind succeeds, connect to 127.0.0.1/::1/localhost always `ECONNREFUSED` — even same-process. Public-IP (`194.164.64.163`) hairpin TCP works.
+1. **Loopback TCP is dead**: bind succeeds, connect to 127.0.0.1/::1/localhost always `ECONNREFUSED` — even same-process. Public-IP (`195.152.37.123`) hairpin TCP works.
 2. **Port 6379 is blocked** by the cage (Redis listening, connects refused); 16379 works.
 3. **No `gcc`/`cc`** (only `g++`); Redis builds with `zig cc` sequentially.
 4. **64 CPUs visible** → naive worker farms (Next, ruff/rayon) die with `EAGAIN`. `taskset -c 0,1` is the fix.
@@ -116,31 +116,31 @@ Most likely: shared-host resource exhaustion (the box ran at load 25–35 from o
 - **This is the repo's verified *dev* topology**, not a hardened production exposure: `DEBUG` dev settings, `runserver`, `next dev`, dev throwaway keys in `development.py`.
 - **Redis TCP :16379 is bound to 0.0.0.0 with `requirepass`** (strong random password in `~/.redis_pass`). It's the only reachable path from the app processes on this host, but treat it as internet-facing: rotate freely, and prefer moving to the Unix-socket topology (Redis already supports it — only Celery's `redis://` expectations pushed us to TCP) when/if loopback or a private interface becomes available.
 - **Ports 8000/8001/3000 are bound `0.0.0.0`** because loopback is dead and the public IP is the only working TCP path. Before any real use: put the stack behind the Hostinger/Apache domain proxy (`~/domains/…/public_html` exists) in **production settings** (`config.settings.production`, `DEBUG=false`, real `SECRET_KEY`, `LOG_DIR` writable, Gunicorn + `next build` standalone per `docs/DEPLOYMENT.md` §0/§12), and bind services to loopback/socket behind that proxy.
-- **Passkeys/WebAuthn will not work** over plain HTTP public IP (relying-party/origin rules) — `WEBAUTHN_ORIGIN=http://194.164.64.163:3000` is a placeholder; needs HTTPS origin.
+- **Passkeys/WebAuthn will not work** over plain HTTP public IP (relying-party/origin rules) — `WEBAUTHN_ORIGIN=http://195.152.37.123:3000` is a placeholder; needs HTTPS origin.
 - **No reboot persistence**: PG/Redis/daemons were started manually. Add `@reboot` crontab lines (pg_ctl / redis-server / daemonize commands in §2) or a start script if the host reboots.
 - `ledgersg_app` role password is the documented dev default `CHANGE_ME_IN_PRODUCTION` (schema bootstrap seam) — rotate for production.
 
 ## 9. Resume checklist (run when the host is back)
 
 ```bash
-ssh -p 65002 u413004886@194.164.64.163   # -i ~/.ssh/id_ed25519-host-jp890 from the workstation
+ssh -p 65002 u413004886@195.152.37.123   # -i ~/.ssh/id_ed25519-host-ed25519 from the workstation
 export PATH=$HOME/bin:$HOME/pgsql/usr/pgsql-17/bin:$PATH
 # 0. revive services if needed (pg_ctl status / redis pid / daemon pidfiles in /tmp)
 # 1. vitest result:   tail -20 /tmp/vitest.log        (was launched with taskset -c 0,1 npm test)
 # 2. clear the 1 pytest skip:
 cd ~/ledgersg/apps/backend
-PW=$(cat ~/.redis_pass); export TEST_REDIS_URL="redis://:$PW@194.164.64.163:16379/1"
+PW=$(cat ~/.redis_pass); export TEST_REDIS_URL="redis://:$PW@195.152.37.123:16379/1"
 PGBIN_PSQL=$HOME/pgsql/usr/pgsql-17/bin/psql .venv/bin/python -m pytest -q \
   tests/security/test_docker_backend_stack_p110.py::TestSchemaFreshBootOrderingP110::test_the_live_on_error_stop_fresh_boot_load
 # 3. rls_smoke (repo-root invocation):
 cd ~/ledgersg && apps/backend/.venv/bin/python scripts/rls_smoke.py \
-  --base http://194.164.64.163:8001 --backend-log /tmp/backend-8001.log
+  --base http://195.152.37.123:8001 --backend-log /tmp/backend-8001.log
 # 4. e2e:full (backend :8000 must be the daemonized runserver at /tmp/backend.log — it is):
 #    EXPECTED CAGE LIMITATION: Chromium launch/resize dies with pthread_create EAGAIN
 #    under host load (see §4). Retry in quieter periods; headless-shell default
 #    config (no launchOptions) is the best-known configuration (11/15 mobile-nav-ci).
 cd ~/ledgersg/apps/web
-E2E_API_URL=http://194.164.64.163:8000 PLAYWRIGHT_BASE_URL=http://194.164.64.163:3000 \
+E2E_API_URL=http://195.152.37.123:8000 PLAYWRIGHT_BASE_URL=http://195.152.37.123:3000 \
   taskset -c 0,1 npm run test:e2e:full
 ```
 
@@ -153,7 +153,7 @@ E2E_API_URL=http://194.164.64.163:8000 PLAYWRIGHT_BASE_URL=http://194.164.64.163
 - ruff/tsc/eslint: clean (exit 0).
 - Redis: `AUTH +OK / PING +PONG / SELECT +OK` on :16379; `zig cc` build exit 0 (`/tmp/redis-build3.log`).
 
-*Final report. A copy is at `~/codebase_deployment_and_testing_status.md` on the VPS (uploaded via scp after host recovery) and at `codebase_deployment_and_testing_status.md` in the workstation repo checkout. End-state verified **in-box** after final restart: API :8000/:8001 health 200, web :3000 307, PostgreSQL running (socket), Redis PONG on :16379. **External reachability caveat:** curls from the operator workstation to `194.164.64.163:8000/3000` time out while identical in-box curls succeed — Hostinger appears to drop inbound traffic to non-standard ports (SSH :65002 works from outside). Public access therefore requires the Apache domain proxy (`~/domains/…/public_html`, ports 80/443) in front of the services — not configured here (no domain was specified). Note also the cage repeatedly kills daemons under load (§7) — if health checks fail later, restart per §2/§9 commands; all data/config persists on disk.*
+*Final report. A copy is at `~/codebase_deployment_and_testing_status.md` on the VPS (uploaded via scp after host recovery) and at `codebase_deployment_and_testing_status.md` in the workstation repo checkout. End-state verified **in-box** after final restart: API :8000/:8001 health 200, web :3000 307, PostgreSQL running (socket), Redis PONG on :16379. **External reachability caveat:** curls from the operator workstation to `195.152.37.123:8000/3000` time out while identical in-box curls succeed — Hostinger appears to drop inbound traffic to non-standard ports (SSH :65002 works from outside). Public access therefore requires the Apache domain proxy (`~/domains/…/public_html`, ports 80/443) in front of the services — not configured here (no domain was specified). Note also the cage repeatedly kills daemons under load (§7) — if health checks fail later, restart per §2/§9 commands; all data/config persists on disk.*
 
 
 ---
@@ -236,7 +236,7 @@ SKILL). Full runbook + source: `ledgersg-hostinger-vps-deployment_SKILL.md`
 The four core services, plus backend8001 and the two PHP-proxy
 bridges the public domain depends on (7 total). Checks never use
 loopback (dead in-cage): PostgreSQL `SELECT 1` over the Unix
-socket `~/pgrun`; Redis RESP AUTH+PING on `194.164.64.163:16379`;
+socket `~/pgrun`; Redis RESP AUTH+PING on `195.152.37.123:16379`;
 both backends `GET /api/v1/health/` = 200 on the public-IP
 hairpin; web `GET /` ∈ {200,307,308} on :3000; each bridge probed
 with a live HTTP request through its Unix socket.
@@ -375,10 +375,10 @@ exhaustion moments).
 - PHP-side revival ruled out by measurement: LiteSpeed handler
   `disable_functions` includes exec/shell_exec/popen/proc_open.
 
-**External layer — workstation cron poller (user `pete`)**:
+**External layer — workstation cron poller (user `user`)**:
 
-- Script `/home/pete/bin/ledgersg-vps-poll.py`; crontab
-  `*/2 * * * * /usr/bin/python3 /home/pete/bin/ledgersg-vps-poll.py`;
+- Script `/home/user/bin/ledgersg-vps-poll.py`; crontab
+  `*/2 * * * * /usr/bin/python3 /home/user/bin/ledgersg-vps-poll.py`;
   cron daemon enabled + active (systemd); log
   `~/.local/state/ledgersg-poller/poller.log`.
 - Every 2 min: independent domain-health probe + SSH status/
@@ -430,13 +430,13 @@ flock-refused respawns clobber.) A.12 embed refreshed.
   wiped `/tmp/opencode` staging copies — watchdog source was
   recovered from the SKILL A.12 embed, which is why the embed
   is kept byte-identical).
-- Job installed **via sudo** in **`/etc/cron.d/pete-jobs`**
-  (root 644): `*/2 * * * * pete /opt/venv/bin/python3
+- Job installed **via sudo** in **`/etc/cron.d/user-jobs`**
+  (root 644): `*/2 * * * * user /opt/venv/bin/python3
   /home/project/Ledger-SG/docs/hostinger-vps-watchdog-monitor.py`.
-  User `pete` crontab empty (spool did not survive reboot;
+  User `user` crontab empty (spool did not survive reboot;
   no duplicates). Cron daemon active + enabled across reboot.
   Old `~/bin/ledgersg-vps-poll.py` retired.
-- **Proven firing unattended**: journal `CRON (pete) CMD
+- **Proven firing unattended**: journal `CRON (user) CMD
   (/opt/venv/bin/python3 …/hostinger-vps-watchdog-monitor.py)`
   at 06:20:01 and 06:22:01 local, each with an all-UP poll log
   line (heartbeat age 2–3 s).
