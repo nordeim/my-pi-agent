@@ -18,6 +18,22 @@ All commands: `python3 "$XLSX_SKILL_DIR/xlsx.py" <command> [arguments]`
 | `chart-verify <file>` | Verify embedded charts have data | Builder (self-check) |
 | `validate <file>` | Structural validation (release gate) | Inspector |
 
+> 🔴 **`recalc` needs LibreOffice — if it is missing you MUST install it, not substitute it.**
+> Forbidden: skipping recalculation, or handing the workbook to the user's Excel/WPS/Numbers *instead
+> of* installing. A large download is **not** a reason to skip. Required: explain the necessity (it is
+> what actually recalculates the formulas so errors surface), say the package is large, then install
+> it — **preferred source is the Tsinghua TUNA mirror**
+> `https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/` (pick the
+> platform/arch subdirectory; if that version is gone, take the newest under
+> `.../libreoffice/stable/`), with `brew install --cask libreoffice` /
+> `sudo apt install libreoffice-core` / `winget install TheDocumentFoundation.LibreOffice` as
+> fallbacks. Only after an install attempt has **failed**
+> may you use another program, and you must report which verification steps were skipped.
+> **No install attempt = no substitute program.** After installing, **register `soffice` on `PATH`
+> and re-verify `soffice --version`** (per-OS commands: `env_setup/setup.md` → *"Register the binary
+> on PATH"*) — an install left off the search path reads as "not installed" next time and gets
+> reinstalled needlessly. See `env_setup/setup.md`.
+
 ---
 
 ## Role 1: Blueprint Architect
@@ -189,7 +205,9 @@ Before handing the file to the user:
 - [ ] Every sheet passed the Builder's self-check chain
 - [ ] Semantic inspection passed (if applicable)
 - [ ] `validate` returned exit code 0
+- [ ] `auto_fit_columns()` + `auto_fit_row_heights()` called on every data sheet (prevents text clipping)
 - [ ] All temp files, drafts, and retry artifacts removed
+- [ ] The user's original input file is untouched at its original path (unless the user explicitly asked for in-place editing); any backup you created stays next to it — these are NOT temp/retry artifacts
 - [ ] If multiple versions exist from retries, only the latest correct version remains
 - [ ] Every remaining file in the output directory is an expected deliverable
 - [ ] **VBA check** (if `.xlsm`): VBA modules preserved, no unintended macro removal

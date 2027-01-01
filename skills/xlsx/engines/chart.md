@@ -1,6 +1,6 @@
 # Chart Engine — Selection & Specs
 
-> Load this file when the task needs charts. For code templates, load `engines/chart-templates.md` on demand.
+> Load this file when the task needs charts. **Also read `engines/chart-templates.md`** for implementation code — always load both together.
 
 ---
 
@@ -66,7 +66,7 @@ When user doesn't specify chart type, auto-select:
 3. **Cached Values**: Run `recalc` before adding charts that reference formula cells
 4. **Hidden Data**: Set `chart.plot_visible_only = False` when chart data comes from hidden rows
 5. **Aspect Ratio**: When embedding matplotlib PNGs, always calculate proportional height from original dimensions
-6. **Chinese Font**: Must configure SimHei before any matplotlib plotting
+6. **Chinese Font**: Must configure Noto Sans SC before any matplotlib plotting
 
 ### Color Palette
 

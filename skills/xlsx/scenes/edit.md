@@ -21,7 +21,10 @@ wb.save('output.xlsm')  # VBA modules preserved
 ```
 1. INSPECT   → Read the file, understand structure
 2. PLAN      → Identify what to change vs what to preserve
-3. BACKUP    → If destructive changes, suggest user keeps original
+3. OUTPUT    → By default save edits to a NEW sibling file (`<stem>_updated.xlsx`),
+               never touch the input; overwrite in place ONLY if the user explicitly
+               asks to edit their own file — then first copy it to `<stem>_backup.xlsx`
+               next to it (never /tmp)
 4. MODIFY    → Make targeted changes
 5. QA        → recalc → audit → scan
 6. VALIDATE  → validate → deliver
@@ -190,6 +193,6 @@ When the user asks to "make it look better" or "format nicely":
 
 For complex edit operations (grouping, sorting, block detection, merging, sequence fill, etc.):
 
-→ **Load `scenes/edit-patterns.md`** on demand.
+→ **Always read `scenes/edit-patterns.md`** when working on edit tasks — it contains reusable code for grouping, sorting, block detection, merging, etc.
 
 Available patterns: Block Detection, Pre-filter Null, Sort with Formula Rewrite, Group-Merge, Group-Max-Keep-Ties, Sequence Fill, Zero-as-Blank, Side-by-Side Table Detection.

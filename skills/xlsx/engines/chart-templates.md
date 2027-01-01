@@ -1,6 +1,6 @@
 # Chart Templates — Implementation Code
 
-> Load on demand when you need specific chart code. Do NOT load upfront.
+> This file contains chart implementation code. **Read it together with `engines/chart.md`** whenever the task involves charts.
 
 ---
 
@@ -102,15 +102,12 @@ ws.add_chart(bar, "E2")
 ```python
 import matplotlib
 import matplotlib.pyplot as plt
-import os
+import matplotlib.font_manager as fm
 
-_font_path = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'fonts', 'truetype', 'chinese', 'SimHei.ttf')
-if not os.path.exists(_font_path):
-    # Fallback: try workspace fonts
-    _font_path = os.path.expanduser('/usr/share/fonts/truetype/chinese/SimHei.ttf')
-if os.path.exists(_font_path):
-    matplotlib.font_manager.fontManager.addfont(_font_path)
-plt.rcParams['font.sans-serif'] = ['SimHei']
+fm.fontManager.addfont('/usr/share/fonts/truetype/chinese/NotoSansSC-Regular.ttf')
+fm.fontManager.addfont('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
+# Noto Sans SC for Chinese, DejaVu Sans catches symbols Noto Sans SC lacks (²³♠ etc.)
+plt.rcParams['font.sans-serif'] = ['Noto Sans SC', 'DejaVu Sans']
 plt.rcParams['axes.unicode_minus'] = False
 ```
 

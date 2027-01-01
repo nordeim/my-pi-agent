@@ -183,10 +183,17 @@ doc["word/document.xml"].insert_after(node, f'''<w:p><w:r><w:drawing>
 ### Saving
 
 ```python
-doc.save()                    # Validates + copies back to original dir
+doc.save()                    # Validates + copies back to the directory Document() was opened on
 doc.save('modified-unpacked') # Save to different location
 doc.save(validate=False)      # Skip validation (debug only)
 ```
+
+> ⚠️ **A bare `doc.save()` writes back to whatever directory you passed to `Document()`.** That is safe
+> when you opened an *unpacked working copy* (the normal flow: `unzip` the input into `work_dir`, then
+> `Document('work_dir')`) — the user's `.docx` is a separate file and stays untouched. It is
+> **destructive** if you ever point `Document()` at a directory that is itself the deliverable or the
+> user's data. The real overwrite risk in this skill is the **pack** step, not `save()`: `zip` writes
+> to the path you name, so pack to `<stem>_updated.docx`, never to the user's original path.
 
 ### Direct DOM Manipulation
 

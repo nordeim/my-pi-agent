@@ -28,8 +28,8 @@ def _resolve_font(candidates: list) -> str:
     """Return the first font name likely available on this OS."""
     system = platform.system()
     _platform_hints = {
-        "Darwin":  {"PingFang SC", "Hiragino Sans GB", ".AppleSystemUIFont"},
-        "Windows": {"Microsoft YaHei", "SimHei", "SimSun"},
+        "Darwin":  {"Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC"},
+        "Windows": {"Noto Sans SC", "Noto Sans SC", "Noto Serif SC"},
         "Linux":   {"Noto Sans CJK SC", "WenQuanYi Micro Hei", "Source Han Sans SC"},
     }
     available = _platform_hints.get(system, set())
@@ -41,18 +41,15 @@ def _resolve_font(candidates: list) -> str:
 
 # CJK sans-serif fallback chain
 CJK_BODY_CHAIN = [
-    "PingFang SC",         # macOS
-    "Microsoft YaHei",     # Windows
+    "Noto Sans SC",        # Free (OFL), bundled, cross-platform
     "Noto Sans CJK SC",    # Linux / Android
-    "Hiragino Sans GB",    # macOS alt
-    "Source Han Sans SC",  # Adobe cross-platform
-    "SimHei",              # classic fallback
+    "Source Han Sans SC",  # Adobe cross-platform (OFL)
+    "WenQuanYi Micro Hei", # Linux fallback (GPL)
 ]
 
 # Latin serif (for formal reports)
 LATIN_BODY_CHAIN = [
-    "Times New Roman",
-    "Georgia",
+    "FreeSerif",
     "serif",
 ]
 
@@ -64,9 +61,8 @@ FONT_NAME = FONT_CJK
 
 # Bold strategy: heavy-stroke fonts should NOT be bolded
 _HEAVY_FONTS = {
-    "SimHei", "Microsoft YaHei", "PingFang SC",
-    "Noto Sans CJK SC", "Source Han Sans SC",
-    "Hiragino Sans GB", "WenQuanYi Micro Hei",
+    "Noto Sans SC", "Noto Sans CJK SC",
+    "Source Han Sans SC", "WenQuanYi Micro Hei",
 }
 HEADER_BOLD = FONT_NAME not in _HEAVY_FONTS
 
@@ -356,13 +352,13 @@ def align_header():
     return Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 def align_number():
-    return Alignment(horizontal="right", vertical="center")
+    return Alignment(horizontal="right", vertical="center", wrap_text=True)
 
 def align_text():
-    return Alignment(horizontal="left", vertical="center")
+    return Alignment(horizontal="left", vertical="center", wrap_text=True)
 
 def align_date():
-    return Alignment(horizontal="center", vertical="center")
+    return Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 
 # ============================================================
@@ -412,12 +408,22 @@ def style_header_row(ws, row_num: int, col_start: int, col_end: int):
 
 
 def style_data_row(ws, row_num: int, col_start: int, col_end: int, row_index: int):
-    """Apply data row style (alternating fill)."""
+    """Apply data row style (alternating fill). Enables wrap_text to prevent clipping."""
     fill = fill_data_row(row_index)
     for col in range(col_start, col_end + 1):
         cell = ws.cell(row=row_num, column=col)
         cell.fill = fill
         cell.font = font_body()
+        # Preserve existing alignment but ensure wrap_text is enabled
+        existing = cell.alignment
+        if existing and (existing.horizontal or existing.vertical):
+            cell.alignment = Alignment(
+                horizontal=existing.horizontal or "left",
+                vertical=existing.vertical or "center",
+                wrap_text=True,
+            )
+        else:
+            cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
     ws.row_dimensions[row_num].height = ROW_HEIGHTS["data"]
 
 
@@ -564,6 +570,118 @@ def copy_style(source_cell, target_cell):
     target_cell.border = copy(source_cell.border)
     target_cell.alignment = copy(source_cell.alignment)
     target_cell.number_format = source_cell.number_format
+
+
+def auto_fit_row_heights(ws, header_row=None, data_start_row=None, data_end_row=None,
+                         base_height=22, line_height=16, font_size=11, min_height=22):
+    """
+    Auto-fit row heights based on cell content and column width.
+    Prevents text from being clipped when wrap_text causes multi-line display.
+
+    Call AFTER auto_fit_columns() (needs final column widths to calculate wrapping).
+
+    Args:
+        ws: worksheet
+        header_row: header row number (auto-detected if None)
+        data_start_row: first data row (auto-detected as header_row + 1 if None)
+        data_end_row: last data row (auto-detected as ws.max_row if None)
+        base_height: base row height for single-line content (default 22)
+        line_height: additional height per extra line (default 16)
+        font_size: font size in pt for estimation (default 11)
+        min_height: minimum row height (default 22)
+    """
+    import unicodedata
+    import math
+
+    def _display_width(text):
+        """Estimate display width: CJK chars count as ~1.7, others as 1."""
+        if text is None:
+            return 0
+        s = str(text)
+        w = 0
+        for ch in s:
+            if unicodedata.east_asian_width(ch) in ('W', 'F'):
+                w += 1.7
+            else:
+                w += 1
+        return w
+
+    def _estimate_lines(text, col_width):
+        """Estimate how many lines a cell value needs given column width."""
+        if text is None:
+            return 1
+        s = str(text)
+        # Count explicit line breaks
+        lines = s.split('\n')
+        total_lines = 0
+        # Available char width ≈ col_width * 0.9 (accounting for cell padding)
+        avail_chars = max(1, col_width * 0.9)
+        for line in lines:
+            line_w = _display_width(line)
+            if line_w <= avail_chars:
+                total_lines += 1
+            else:
+                total_lines += math.ceil(line_w / avail_chars)
+        return max(1, total_lines)
+
+    # Auto-detect header row
+    if header_row is None:
+        for row in range(1, ws.max_row + 1):
+            val = ws.cell(row=row, column=2).value
+            if val is not None:
+                header_row = row
+                break
+        if header_row is None:
+            return
+
+    if data_start_row is None:
+        data_start_row = header_row + 1
+    if data_end_row is None:
+        data_end_row = ws.max_row
+
+    # Get column widths
+    col_widths = {}
+    for col in range(1, ws.max_column + 1):
+        col_letter = ws.cell(row=1, column=col).column_letter
+        dim = ws.column_dimensions.get(col_letter)
+        if dim and dim.width:
+            col_widths[col] = dim.width
+        else:
+            col_widths[col] = 11  # openpyxl default
+
+    # Adjust header row height
+    max_header_lines = 1
+    for col in range(2, ws.max_column + 1):
+        cell = ws.cell(row=header_row, column=col)
+        if cell.value and (cell.alignment and cell.alignment.wrap_text):
+            lines = _estimate_lines(cell.value, col_widths.get(col, 11))
+            max_header_lines = max(max_header_lines, lines)
+    if max_header_lines > 1:
+        header_height = base_height + (max_header_lines - 1) * line_height
+        ws.row_dimensions[header_row].height = max(ROW_HEIGHTS["header"], header_height)
+
+    # Adjust data rows
+    for row_num in range(data_start_row, data_end_row + 1):
+        max_lines = 1
+        for col in range(2, ws.max_column + 1):
+            cell = ws.cell(row=row_num, column=col)
+            if cell.value is None:
+                continue
+            # Check if cell has wrap_text enabled
+            has_wrap = (cell.alignment and cell.alignment.wrap_text)
+            # Also check if content has explicit newlines
+            has_newlines = isinstance(cell.value, str) and '\n' in cell.value
+            if has_wrap or has_newlines:
+                lines = _estimate_lines(cell.value, col_widths.get(col, 11))
+                max_lines = max(max_lines, lines)
+        if max_lines > 1:
+            needed_height = base_height + (max_lines - 1) * line_height
+            ws.row_dimensions[row_num].height = max(min_height, needed_height)
+        else:
+            # Keep at least min_height (don't shrink below base)
+            current = ws.row_dimensions[row_num].height
+            if current is None or current < min_height:
+                ws.row_dimensions[row_num].height = min_height
 
 
 def auto_fit_columns(ws, min_width=8, max_width=28, header_row=None, data_start_row=None):

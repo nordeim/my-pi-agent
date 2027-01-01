@@ -92,4 +92,4 @@ Skip when user provides all data directly.
 
 ## Code Recipes
 
-For specific code patterns (aggregation, time series, comparison, cleaning, bridge pattern), load `scenes/analyze-recipes.md` on demand.
+When the analysis involves aggregation, time series, comparison, cleaning, or bridge patterns, **you MUST read `scenes/analyze-recipes.md`** before writing code. It contains tested code patterns — do not reinvent them from memory.

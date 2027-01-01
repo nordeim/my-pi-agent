@@ -3,7 +3,7 @@ name: spa-content-extraction
 description: Recover the full text content of JavaScript-rendered pages, slide decks, and SPAs when normal fetching or web-extraction tools return only an app shell, a platform banner, or "Slide 1 of N". Inspects raw HTML, follows iframe/embed variants gated by Sec-Fetch-Dest fetch-metadata headers, mines content payloads (template literals, JSON islands) out of minified JS bundles using content anchors, verifies completeness against declared slide/section counts, and traces every downstream summary claim back to extracted source text. Use when a URL's extracted content is suspiciously short, slides or sections are missing, or a fetch returns a wrapper page instead of the visible content.
 compatibility: Requires outbound HTTPS access and Python 3 code execution (standard library only). No headless browser needed.
 metadata:
-  version: "1.0"
+  version: "1.1.0"
 ---
 
 # SPA & Gated-Page Content Extraction
@@ -51,7 +51,8 @@ extractor with reworded goals; goal text does not change what the page serves.
 Fetch the URL with plain stdlib HTTP (realistic User-Agent). Classify:
 - Content page: article text present -> extract directly.
 - Shell/wrapper: small body, `<iframe src=...>`, root div, script bundles.
-  Record the iframe `src` verbatim (it may differ only by a query param).
+  Record the iframe `src` verbatim (it may differ only by a query param) and
+  resolve it against the page URL when it is relative (`/embed/x?embed=true`).
 - Save the raw HTML to disk (e.g. `/tmp/shell.html`) so later steps survive
   sandbox state resets.
 
@@ -107,17 +108,26 @@ from prior knowledge; if a unit is missing, say so and return to Step 3/4.
 
 ```python
 import re, sys, hashlib, urllib.request
+from urllib.parse import urljoin
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
 
-def fetch(url, embed=False):
+def fetch(url, embed=False, referer=None):
     h = {"User-Agent": UA, "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
     if embed:
         h.update({"Sec-Fetch-Dest": "iframe", "Sec-Fetch-Mode": "navigate",
-                  "Sec-Fetch-Site": "same-origin", "Referer": url})
+                  "Sec-Fetch-Site": "same-origin", "Referer": referer or url})
     req = urllib.request.Request(url, headers=h)
     return urllib.request.urlopen(req, timeout=40).read().decode("utf-8", "replace")
+
+def escaped(html, pos):
+    # True when the delimiter at pos is preceded by an ODD number of backslashes
+    # (an even count is an escaped backslash, so the delimiter is real).
+    n = 0
+    while pos - n - 1 >= 0 and html[pos - n - 1] == "\\":
+        n += 1
+    return n % 2 == 1
 
 def enclosing_literal(html, anchor):
     i = html.find(anchor)
@@ -130,7 +140,7 @@ def enclosing_literal(html, anchor):
         e = s
         while True:
             e = html.find(q, e + 1)
-            if e < 0 or html[e - 1] != "\\":
+            if e < 0 or not escaped(html, e):
                 break
         if e > s and e - s > 2000:          # plausible content payload
             return html[s + 1:e]
@@ -138,8 +148,10 @@ def enclosing_literal(html, anchor):
 
 url, anchor = sys.argv[1], sys.argv[2]
 shell = fetch(url)
-m = re.search(r'iframe[^>]*src="([^"]+)"', shell)
-app = fetch(m.group(1) if m else url, embed=True)
+m = re.search(r'iframe[^>]*src=["\']([^"\']+)["\']', shell)
+# iframe src is often relative ("/embed/x?embed=true"): resolve it against the page URL
+app_url = urljoin(url, m.group(1)) if m else url
+app = fetch(app_url, embed=True, referer=url)   # Referer = the PARENT page, as a browser sends
 sig = lambda t: (len(t), hashlib.sha1(t.encode()).hexdigest()[:12])
 print("shell:", sig(shell), "| app:", sig(app))
 if sig(shell) == sig(app):
@@ -178,8 +190,16 @@ print("sections:", re.findall(r"^#{1,3} .+$", md, re.M))
   same public endpoints with the same session context.
 - Alternate renderings: print/export/read views, `sitemap.xml`, RSS, or an
   `llms.txt` if offered.
-- Last resort: headless browser / JS-rendering extractor, paginating slides
-  via the app's own navigation (arrow keys / URL hash) and accumulating text.
+- Last resort: headless browser / JS-rendering extractor. With this repo's
+  `agent-browser` skill (`npm install -g agent-browser`):
+  `agent-browser open <url>` → `agent-browser wait --load networkidle` → when the
+  deck lives in an iframe, `agent-browser frame "#iframe"` first →
+  `agent-browser eval "document.body.innerText"`. For slide decks, advance with the
+  app's own navigation (`agent-browser keydown ArrowRight` then
+  `agent-browser keyup ArrowRight`, or the URL hash), re-read the text after each
+  step, and accumulate until the "N / N" counter stops changing (drop consecutive
+  identical reads). Then run the same Step 5 completeness gate on the accumulated
+  text, and `agent-browser close` when done.
 
 ## Safety and scope
 
@@ -207,3 +227,10 @@ markdown, 14/14 sections); marker verification for all key facts; chunked
 printing after truncation failures; `const NAME=` search failure corrected by
 content anchoring; sandbox resets and fence-mangling handled by self-contained,
 fence-free calls. Reasoned (not executed here): the Fallbacks section.
+
+v1.1.0 (Verified by a local gate-mimicking server fixture, 7/7 checks): the
+reference script now resolves a relative iframe `src` against the page URL (the
+v1.0 script crashed with `ValueError: unknown url type` on `/embed/...`), sends the
+parent page as `Referer` (v1.0 sent the iframe URL, contradicting Step 3), accepts
+single-quoted `src`, and treats a delimiter preceded by an even number of
+backslashes as a real terminator. Added the concrete `agent-browser` fallback.

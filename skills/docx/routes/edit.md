@@ -7,10 +7,18 @@
 2. Unpack → working directory
 3. Analyze structure (document.xml, styles.xml)
 4. Plan changes → batch by type
-5. Implement via Document library (Python)
-6. Pack → output.docx
-7. Verify (pandoc or visual)
+5. OUTPUT → By default pack to a NEW sibling file (`<stem>_updated.docx`),
+            never touch the input; overwrite in place ONLY if the user explicitly
+            asks to edit their own file — then first copy it to `<stem>_backup.docx`
+            next to it (never /tmp)
+6. Implement via Document library (Python)
+7. Pack → <stem>_updated.docx
+8. Verify (pandoc or visual)
 ```
+
+> **Decide the output path BEFORE you modify anything.** The unpack step in Step 1 copies content out
+> of the input, so the input itself stays intact — but the pack step in Step 7 will silently clobber
+> whatever path you name. Never pass the user's original path to `zip`.
 
 ## Step 0: Format Conversion
 
@@ -19,10 +27,18 @@
 libreoffice --headless --convert-to docx input.doc
 ```
 
+> 🔴 **If `libreoffice` is not installed, you MUST install it — do not substitute.** Using Word, WPS,
+> or Pages *instead of* installing is forbidden, and a large download is **not** a reason to skip it.
+> Required: explain the necessity to the user (only engine that converts legacy `.doc` while
+> preserving styles and layout), tell them the package is large, then install it **from the Tsinghua TUNA mirror** (`https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`, or the newest version under `.../libreoffice/stable/`; package-manager commands are the fallback). Only after an
+> install attempt has actually **failed** may you use another program. **No install attempt = no
+> substitute program.** See the HARD REQUIREMENT block in `SKILL.md`.
+
 ## Step 1: Unpack
 
 ```bash
-mkdir -p work_dir && cd work_dir && unzip ../input.docx
+IN="input.docx"; STEM="${IN%.docx}"     # deliverable will be "${STEM}_updated.docx"
+mkdir -p work_dir && cd work_dir && unzip "../$IN"
 ```
 
 Key files: `word/document.xml` (content), `word/styles.xml` (styles), `word/numbering.xml` (lists), `word/media/` (images), `[Content_Types].xml`, `word/_rels/document.xml.rels`
@@ -58,16 +74,21 @@ doc.save()
 ## Step 4: Pack
 
 ```bash
-cd work_dir && zip -r ../output.docx . -x ".*"
+# Pack to a NEW sibling file — never to the user's original path
+cd work_dir && zip -r "../${STEM}_updated.docx" . -x ".*"
 ```
 
 ## Step 5: Verify
 
 ```bash
-pandoc output.docx -t plain -o /dev/stdout | head -50
+pandoc "${STEM}_updated.docx" -t plain -o /dev/stdout | head -50
 # or visual
-libreoffice --headless --convert-to pdf output.docx
+libreoffice --headless --convert-to pdf "${STEM}_updated.docx"
 ```
+
+> 🔴 **LibreOffice missing? You MUST install it — do not substitute.** Explain its necessity, say the
+> package is large (not a reason to skip), then install it **from the Tsinghua TUNA mirror** (`https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/`, or the newest version under `.../libreoffice/stable/`; package-manager commands are the fallback). Word/WPS is permitted **only** after an
+> install attempt has failed. **No install attempt = no substitute program.** See `SKILL.md`.
 
 ---
 

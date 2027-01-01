@@ -330,4 +330,3 @@ new Paragraph({
 - **Borders:** `SINGLE`, `DOUBLE`, `DASHED`, `DOTTED`
 - **Numbering:** `DECIMAL` (1,2,3), `UPPER_ROMAN` (I,II,III), `LOWER_LETTER` (a,b,c)
 - **Symbols:** `"2022"` (•), `"00A9"` (©), `"00AE"` (®), `"2122"` (™)
-

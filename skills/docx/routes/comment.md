@@ -1,5 +1,10 @@
 # Route: Add Comments
 
+> **Output rule — decide this before you modify anything.** Adding comments edits an existing
+> document, so by default write to a NEW sibling file (`<stem>_updated.docx`) and never touch the
+> input; overwrite in place ONLY if the user explicitly asks to edit their own file — then first copy
+> it to `<stem>_backup.docx` next to it (never `/tmp`).
+
 ## Method 1: python-docx (Recommended — Simple)
 
 ```python
@@ -12,7 +17,7 @@ def add_comment(paragraph, comment_text, author="GLM", initials="G"):
     """Add a comment to an entire paragraph."""
     # Create comment reference
     comment_id = str(hash(comment_text) % 10000)
-    
+
     # Add to comments.xml (need to create if not exists)
     # ... complex XML manipulation required
     pass
@@ -27,7 +32,8 @@ def add_comment(paragraph, comment_text, author="GLM", initials="G"):
 ### Step 1: Unpack
 
 ```bash
-mkdir work && cd work && unzip ../input.docx
+IN="input.docx"; STEM="${IN%.docx}"     # deliverable will be "${STEM}_updated.docx"
+mkdir work && cd work && unzip "../$IN"
 ```
 
 ### Step 2: Create/update word/comments.xml
@@ -75,7 +81,8 @@ In `[Content_Types].xml`, ensure:
 ### Step 6: Pack
 
 ```bash
-zip -r ../output.docx . -x ".*"
+# Pack to a NEW sibling file — never to the user's original path
+zip -r "../${STEM}_updated.docx" . -x ".*"
 ```
 
 ## When to Use Each Method

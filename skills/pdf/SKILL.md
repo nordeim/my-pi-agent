@@ -164,6 +164,7 @@ Below is an exhaustive map of every known PDF request type to its handling strat
 | Rotate pages | process.md | `pages.rotate input.pdf 90 -o out.pdf` |
 | Crop pages | process.md | `pages.crop input.pdf l,b,r,t -o out.pdf` |
 | Remove blank pages | process.md | `pages.clean input.pdf` |
+| Edge cases: encrypted or corrupted PDFs, OCR fallback, precise text coordinates, fast pypdfium2 rendering | process-advanced.md | Load `briefs/process-advanced.md` only when `briefs/process.md` does not cover the task |
 | Reformat by template | process.md → delegate | Extract content → regenerate via report/creative |
 | PDF diff / compare | process.md | `diff-pdf` CLI or Python per-page text comparison |
 | Digital signature | process.md | `pyhanko` library (requires extra install) |
@@ -779,6 +780,7 @@ briefs/
   poster.md                          ← Poster scene rules: density, font sizing, fill constraints (overlay on creative-fixed-canvas.md)
   academic.md                       ← Academic production: LaTeX workflow + templates + resume(CV)
   process.md                        ← PDF processing: extract/merge/split/form/convert/reformat/encrypt/OCR/batch
+  process-advanced.md   ← Edge cases: encrypted/corrupted PDFs, OCR fallback, pdfplumber, pypdfium2
 configs/
   visual_framework.md               ← Palette mode, color harmony, SVG background params
   components.md                     ← Non-grid composition components (floating cards, etc.)

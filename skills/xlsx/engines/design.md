@@ -138,7 +138,7 @@ Only when the scene is Finance, add the following text color encoding (IB indust
 | `font-kpi` | 22pt | `HEADER_BOLD`* | `PRIMARY` | KPI large numbers (analysis scenes only) |
 | `font-kpi-label` | 9pt | Normal | `NEUTRAL_600` | KPI labels |
 
-> \* `HEADER_BOLD` is determined at runtime by §3.3. Heavy-stroke fonts (SimHei/YaHei/PingFang, etc.) → False, thin-stroke fonts → True.
+> \* `HEADER_BOLD` is determined at runtime by §3.3. Heavy-stroke fonts (Noto Sans SC/Noto Sans CJK SC, etc.) → False, thin-stroke fonts → True.
 
 ### 3.2 Font Selection (Cross-Platform Fallback Chain)
 
@@ -154,8 +154,8 @@ def _resolve_font(candidates: list[str]) -> str:
     system = platform.system()
     # Quick lookup: match common fonts by platform
     _platform_hints = {
-        "Darwin":  {"PingFang SC", "Hiragino Sans GB", ".AppleSystemUIFont"},
-        "Windows": {"Microsoft YaHei", "SimHei", "SimSun"},
+        "Darwin":  {"Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC"},
+        "Windows": {"Noto Sans SC", "Noto Sans SC", "Noto Serif SC"},
         "Linux":   {"Noto Sans CJK SC", "WenQuanYi Micro Hei", "Source Han Sans SC"},
     }
     available_hints = _platform_hints.get(system, set())
@@ -168,18 +168,15 @@ def _resolve_font(candidates: list[str]) -> str:
 # === Font fallback sequences ===
 # CJK body text (CJK Sans): prefer platform-native sans-serif fonts
 CJK_BODY_CHAIN = [
-    "PingFang SC",         # macOS native, best rendering
-    "Microsoft YaHei",     # Windows native, screen-optimized
+    "Noto Sans SC",        # Free (OFL), bundled, cross-platform
     "Noto Sans CJK SC",    # Linux / Android universal
-    "Hiragino Sans GB",    # macOS alternative
-    "Source Han Sans SC",  # Adobe Source Han Sans, cross-platform
-    "SimHei",              # Classic fallback
+    "Source Han Sans SC",  # Adobe Source Han Sans (OFL), cross-platform
+    "WenQuanYi Micro Hei", # Linux fallback (GPL)
 ]
 
 # Latin/numbers: serif (for formal reports)
 LATIN_BODY_CHAIN = [
-    "Times New Roman",     # Available on virtually all platforms
-    "Georgia",
+    "FreeSerif",     # Classic serif, available on virtually all platforms
     "serif",
 ]
 
@@ -198,20 +195,19 @@ FONT_NAME = FONT_CJK
 
 ### 3.3 Header Bold Strategy
 
-Not all fonts are suitable for bold. Heavy-stroke fonts (like SimHei, YaHei) become blurry when bolded —
+Not all fonts are suitable for bold. Heavy-stroke fonts (like Noto Sans SC) become blurry when bolded —
 hierarchy should be established through **font size differences or color contrast**, not font weight:
 
 ```python
 # Determine whether the font is suitable for bold based on font name
 _HEAVY_FONTS = {
-    "SimHei", "Microsoft YaHei", "PingFang SC",
-    "Noto Sans CJK SC", "Source Han Sans SC",
-    "Hiragino Sans GB", "WenQuanYi Micro Hei",
+    "Noto Sans SC", "Noto Sans CJK SC",
+    "Source Han Sans SC", "WenQuanYi Micro Hei",
 }
 
 HEADER_BOLD = FONT_NAME not in _HEAVY_FONTS
-# → Heavy fonts (SimHei/YaHei/PingFang, etc.): headers not bolded, rely on background color + white text
-# → Thin fonts (SimSun/Times New Roman, etc.): headers bolded
+# → Heavy fonts (Noto Sans SC/Noto Sans CJK SC, etc.): headers not bolded, rely on background color + white text
+# → Thin fonts (Noto Serif SC/FreeSerif, etc.): headers bolded
 ```
 
 **Hierarchy alternatives when `HEADER_BOLD = False`**:
@@ -255,8 +251,8 @@ HEADER_BOLD = FONT_NAME not in _HEAVY_FONTS
 |----------|--------|-------|
 | Title row (Row 2) | 32pt | 16pt font + top/bottom breathing room |
 | Spacing row (Row 3) | 8pt | Gap between title and header |
-| Header row (Row 4) | 28pt | 11pt font + wrap_text space |
-| Data rows | 22pt | 11pt font + comfortable reading |
+| Header row (Row 4) | 28pt+ | 11pt font + wrap_text space; auto-grows if header wraps |
+| Data rows | 22pt+ | 11pt font + comfortable reading; **auto-grows via `auto_fit_row_heights()`** |
 | Totals row | 26pt | Slightly taller than data rows for emphasis |
 
 ### 4.3 Column Width Guidelines
@@ -282,10 +278,12 @@ COLUMN_WIDTHS = {
 After populating data, call `auto_fit_columns(ws)` from `templates/base.py` to automatically size columns based on **data content** (not headers). Headers that exceed the computed width get `wrap_text=True` instead of stretching the column.
 
 ```python
-from templates.base import auto_fit_columns
+from templates.base import auto_fit_columns, auto_fit_row_heights
 
 # After all data is written:
 auto_fit_columns(ws, min_width=8, max_width=28, header_row=4, data_start_row=5)
+# MUST call after auto_fit_columns to adjust row heights for wrapped text:
+auto_fit_row_heights(ws, header_row=4, data_start_row=5)
 ```
 
 **Rules**:
@@ -293,6 +291,25 @@ auto_fit_columns(ws, min_width=8, max_width=28, header_row=4, data_start_row=5)
 - CJK characters are counted as 1.7x width (via `unicodedata.east_asian_width`)
 - Headers wider than the column automatically get `wrap_text=True`
 - This prevents the common problem of headers being wider than data content
+
+### 4.5 Auto-Fit Row Heights (MANDATORY — Prevent Text Clipping)
+
+**CRITICAL**: Always call `auto_fit_row_heights(ws)` after `auto_fit_columns(ws)`. This prevents text from being hidden/clipped when cells wrap to multiple lines.
+
+```python
+from templates.base import auto_fit_row_heights
+
+# Call AFTER auto_fit_columns (needs final column widths to calculate wrapping):
+auto_fit_row_heights(ws, header_row=4, data_start_row=5)
+```
+
+**What it does**:
+- Scans each cell for `wrap_text=True` or explicit `\n` line breaks
+- Estimates how many lines the content needs given the column width
+- Increases row height accordingly (base 22pt + 16pt per extra line)
+- Never shrinks below 22pt minimum
+
+**When text gets clipped**: If you see text being hidden in cells, it means `auto_fit_row_heights` was not called, or was called before `auto_fit_columns` (so column widths were not yet finalized).
 
 ---
 
@@ -383,8 +400,11 @@ for i, row in enumerate(ws.iter_rows(min_row=data_start, max_row=data_end)):
     for cell in row:
         cell.fill = PatternFill('solid', fgColor=fill_color)
         cell.font = Font(name=FONT_NAME, size=11, color=NEUTRAL_900)
+        cell.alignment = Alignment(horizontal='left', vertical='center', wrap_text=True)
         # ❌ No borders
 ```
+
+**wrap_text=True is mandatory** for data cells — without it, text exceeding column width gets clipped/hidden instead of wrapping to the next line. Combined with `auto_fit_row_heights()`, this ensures all content is always visible.
 
 ### 7.2 Empty Data Area
 
@@ -540,6 +560,10 @@ for i, row_data in enumerate(data):
 total_row_num = 5 + len(data)
 style_total_row(ws, row_num=total_row_num, col_start=2, col_end=last_col)
 
+# Auto-fit column widths and row heights (MANDATORY — prevents text clipping)
+auto_fit_columns(ws, min_width=8, max_width=28, header_row=4, data_start_row=5)
+auto_fit_row_heights(ws, header_row=4, data_start_row=5)
+
 wb.properties.creator = "Z.ai"
 wb.save("output.xlsx")
 ```
@@ -554,7 +578,7 @@ wb.save("output.xlsx")
 | **Fill Factories** | `fill_header()`, `fill_total()`, `fill_data_row(row_index)` |
 | **Border Factories** | `border_header()`, `border_total()` |
 | **Alignment Factories** | `align_title()`, `align_header()`, `align_number()`, `align_text()`, `align_date()` |
-| **Sheet Helpers** | `setup_sheet(ws, title, last_col)`, `style_header_row(...)`, `style_data_row(...)`, `style_total_row(...)` |
+| **Sheet Helpers** | `setup_sheet(ws, title, last_col)`, `style_header_row(...)`, `style_data_row(...)`, `style_total_row(...)`, `auto_fit_columns(...)`, `auto_fit_row_heights(...)` |
 | **Utility Functions** | `normalize_cell_value(value)`, `copy_style(source, target)` |
 
 ---
@@ -573,3 +597,6 @@ Verify each item before delivering a table:
 - [ ] Starting position is B2, column A is margin
 - [ ] Body text color is `NEUTRAL_900` (`#37352F`), not pure black
 - [ ] Chart colors come from Design Tokens, no new colors introduced
+- [ ] `auto_fit_columns()` called after all data written
+- [ ] `auto_fit_row_heights()` called after `auto_fit_columns()` — **prevents text clipping**
+- [ ] Data cells have `wrap_text=True` (automatic via `style_data_row()`)

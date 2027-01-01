@@ -168,10 +168,47 @@ if [ ${#MISSING_PY[@]} -gt 0 ]; then
     fi
 fi
 
+# ── LibreOffice (install-on-demand, NOT substitutable) ──
+echo ""
+echo "--- LibreOffice (.doc→.docx, DOCX→PDF, visual verification) ---"
+if command -v soffice &>/dev/null; then
+    LO_VER=$(soffice --version 2>/dev/null | head -1)
+    ok "libreoffice ($LO_VER)"
+else
+    warn "libreoffice not installed — REQUIRED for .doc→.docx, DOCX→PDF, visual checks"
+    info "You MUST install it. FORBIDDEN: using Word/WPS/Pages instead of installing,"
+    info "or skipping the PDF/visual check. A large download is NOT a reason to skip."
+    info "REQUIRED: explain the necessity to the user, say the package is large, THEN install."
+    info "PREFERRED source (fast in China, current build): Tsinghua TUNA mirror"
+    info "  https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/"
+    info "  Pick the subdir for this platform/arch ($(uname -m)):"
+    info "    Linux deb  -> deb/x86_64/ or deb/aarch64/   (tar -xzf, then dpkg -i */DEBS/*.deb)"
+    info "    Linux rpm  -> rpm/x86_64/"
+    info "    macOS      -> mac/aarch64/ (Apple Silicon) or mac/x86_64/ (Intel)  (.dmg)"
+    info "  If 26.8.0 is gone, pick the newest version under .../libreoffice/stable/"
+    info "Package-manager FALLBACK (only if the mirror is unreachable):"
+    case "$(uname -s)" in
+        Darwin) info "  brew install --cask libreoffice" ;;
+        Linux)  info "  sudo apt install libreoffice-core  (Debian/Ubuntu)" ;;
+    esac
+    info "AFTER installing, REGISTER the binary on PATH -- the method differs per OS:"
+    case "$OS" in
+        Darwin) info "  sudo ln -sf /Applications/LibreOffice.app/Contents/MacOS/soffice /usr/local/bin/soffice"
+                info "  (Apple Silicon: use /opt/homebrew/bin/soffice if /usr/local/bin is not on PATH)" ;;
+        Linux)  info "  sudo ln -sf /opt/libreoffice*/program/soffice /usr/local/bin/soffice" ;;
+    esac
+    info "  then re-verify: soffice --version"
+    info "An install left off PATH looks 'not installed' next run and gets reinstalled"
+    info "needlessly. If soffice already exists on disk but is off PATH, just link it."
+    info "Another program is allowed ONLY after an install attempt has FAILED. Report it."
+    info "No install attempt = no substitute program."
+fi
+
 # ── Summary ──
 echo ""
 echo "============================================"
 echo "  Setup complete."
 echo "  Core: Node.js + docx (npm)"
 echo "  Post-processing: Python + defusedxml"
+echo "  On-demand (not substitutable): LibreOffice"
 echo "============================================"

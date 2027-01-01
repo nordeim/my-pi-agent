@@ -2,18 +2,41 @@
 name: xlsx
 metadata:
   author: Z.AI
-  version: "1.0"
-description: "Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, read, edit, or fix an existing .xlsx, .xlsm, .csv, or .tsv file; create a new spreadsheet from scratch or from other data sources; analyze data and output results as an Excel file with charts; convert between tabular file formats (CSV/JSON/PDF → XLSX or vice versa); clean, merge, pivot, or transform tabular data. Trigger especially when the user references a spreadsheet file by name or path, says 'make a table/report/model', mentions Excel/CSV/数据分析/报表/汇总, or wants data visualization inside a spreadsheet."
+  version: "1.1"
+description: "Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, read, edit, or fix an existing .xlsx, .xlsm, .csv, or .tsv file; create a new spreadsheet from scratch or from other data sources; analyze data and output results as an Excel file with charts; convert between tabular file formats (CSV/TSV/JSON/PDF-table → XLSX, or XLSX → CSV/JSON); clean, merge, pivot, or transform tabular data. Trigger especially when the user references a spreadsheet file by name or path, says 'make a table/report/model', mentions Excel/CSV/数据分析/报表/汇总, asks to convert or export a spreadsheet (e.g. 'csv转excel', 'json转表格', 'export as CSV'), or wants data visualization inside a spreadsheet."
 license: Proprietary. LICENSE.txt has complete terms
 ---
 
 # XLSX — Scene-Driven Spreadsheet Workbench
 
-## Quick Setup
+## Environment Setup
+
+**Quick check** — run this first. If it exits 0, skip to [Pre-Flight](#pre-flight-intent-gate):
 
 ```bash
-bash "$XLSX_SKILL_DIR/setup.sh"    # Interactive environment check + install
+source "<skill_directory>/env_setup/env_check.sh"
 ```
+
+This auto-detects and exports `XLSX_SKILL_DIR` and `FONT_DIR`. No manual variable setup needed.
+
+**Only if the check fails**, read [`env_setup/setup.md`](env_setup/setup.md) for full platform-specific installation instructions (dependencies, fonts, China mirrors).
+
+> 🔴 **LibreOffice is install-on-demand and NOT substitutable.** `env_check.sh` reports it as
+> `on-demand MISSING` without failing, so a passing check does **not** mean it is present. The moment
+> a task needs `recalc`, `.xlsx`→PDF, or `.csv`→`.xlsx`, you **MUST install it** — using the user's
+> Excel/WPS/Numbers instead is forbidden, and a large download is not a reason to skip.
+> See [HARD REQUIREMENT](#-hard-requirement--libreoffice-is-missing) under Quality Gate.
+
+| Variable | Auto-set by env_check.sh | Description |
+|----------|--------------------------|-------------|
+| `XLSX_SKILL_DIR` | skill root directory | Parent of this file |
+| `FONT_DIR` | macOS: `~/Library/Fonts`, Linux: `/usr/share/fonts` | Font base directory |
+
+> **Local-font-first.** Inspect fonts available in the user's local environment and prefer a suitable
+> installed font. Use bundled or downloaded fonts only as fallbacks; do not install fonts without the
+> user's confirmation.
+
+---
 ## Pre-Flight: Intent Gate
 
 Before touching any code, confirm the user actually needs a spreadsheet:
@@ -51,28 +74,26 @@ When multiple intents detected, load all matching files and execute in logical o
 
 ---
 
-## Complexity Gate (evaluate BEFORE Scene Router)
+## File Loading Rules (MANDATORY)
 
-Determine task complexity to control file loading depth:
+**Always load ALL matched files. No shortcuts, no lazy loading, no "on demand".**
 
 ```
 User Request
 │
-├─ LITE (single aggregation, simple chart, direct conversion, QA-only)
-│  → Load: SKILL.md + ONE scene file (lean version)
-│  → Skip: engine files (use built-in knowledge for basic styles)
-│  → QA: audit + validate only
-│  → Target: ≤ 400 lines total context
-│
-└─ FULL (multi-dimensional analysis, financial model, dashboard, KANO, etc.)
-   → Load: SKILL.md + scene + engines (chart.md / design.md) as needed
-   → For code patterns: load recipes/templates files ON DEMAND (not upfront)
-   → QA: full pipeline (recalc → audit → scan → chart-verify → validate)
-   → Target: load recipes/templates only when stuck on implementation
+├─ 1. Read SKILL.md (this file) — always
+├─ 2. Route to scene file(s) via Scene Router below — read COMPLETELY
+├─ 3. If scene involves charts → ALSO read engines/chart.md
+├─ 4. If scene produces styled output → ALSO read engines/design.md
+├─ 5. If scene is analyze → ALSO read scenes/analyze-recipes.md
+├─ 6. If scene is edit → ALSO read scenes/edit-patterns.md
+├─ 7. If scene is VBA → ALSO read engines/vba-templates.md
+└─ 8. QA: always run full pipeline (quality/pipeline.md)
 ```
 
-**LITE triggers**: single groupby, one chart, format conversion, inspect/audit/validate, simple pivot
-**FULL triggers**: correlation matrix, multi-sheet dashboard, statistical analysis, financial model, KANO/funnel/cohort
+**Rule: when in doubt, read the file.** The cost of reading an extra file is a few hundred tokens. The cost of NOT reading it is a broken output that needs to be redone.
+
+**Chart + Design engines are loaded by default** unless the task is purely read-only (inspect/validate with no output file). If you are creating or editing an xlsx, you MUST read `engines/design.md`.
 
 ---
 
@@ -148,6 +169,10 @@ When user instructions conflict with the actual data patterns in the existing fi
 
 Example: User says "show hyphen for zero" but existing data and answer key use numeric `0` → Use `0` and notify user of the discrepancy.
 
+### 7. Original File Preserved
+User-provided input files are read-only by default. Deliverables go to new
+files; edit an original in place only when the user explicitly asks.
+
 ---
 
 ## Toolchain
@@ -190,7 +215,7 @@ for sub in [XLSX_SKILL_DIR, os.path.join(XLSX_SKILL_DIR, "templates")]:
 
 Workbook metadata: `wb.properties.creator = "Z.ai"`
 
-> **All code must import from `templates/base.py`** for colors, fonts, and style helpers. Never hardcode hex values or font names.
+> **All code MUST import from `templates/base.py`** for colors, fonts, and style helpers. Never hardcode hex values or font names.
 
 ---
 
@@ -204,6 +229,54 @@ Quick reference:
 ```
 Blueprint → Build & Self-check (per-sheet) → Inspect → Pivot (if needed) → Release
 ```
+
+### 🔴 HARD REQUIREMENT — LibreOffice is missing
+
+`recalc` (formula recalculation), `.xlsx` → PDF, and `.csv` → `.xlsx` all run through
+LibreOffice/`soffice`. It is *install-on-demand* only in the sense that it is installed the moment a
+task needs it.
+
+**If LibreOffice is not installed, you MUST install it. This is not a choice.**
+
+**FORBIDDEN — do not do any of these:**
+- ❌ Using Microsoft Excel, WPS Office, Numbers, or any other program already on the user's machine
+  *instead of* installing LibreOffice.
+- ❌ Deciding on the user's behalf that the download is "too large", "too slow", or "not worth it".
+  **The package being large is NOT a reason to skip the install.** It is expected to be large.
+- ❌ Asking the user "should I just use Excel instead to save time?" — that is the same violation
+  dressed up as a question. Do not offer the substitution.
+- ❌ Skipping recalculation or the release gate altogether to avoid installing.
+
+**REQUIRED sequence — no steps skipped, in this order:**
+
+1. **Explain the necessity to the user.** LibreOffice is what actually recalculates the formulas so
+   errors (`#REF!`, `#DIV/0!`, `#VALUE!`) surface before delivery — without it, formula results are
+   unverified and the Live Formula Guarantee cannot be honored.
+2. **Tell them the download is large** (roughly several hundred MB) and may take a while. This is
+   information for the user, **not** a decision point for you — state it and proceed to install.
+3. **Install it now.** **Preferred source — Tsinghua TUNA mirror:**
+   `https://mirrors.tuna.tsinghua.edu.cn/libreoffice/libreoffice/stable/26.8.0/` — pick the
+   subdirectory for the platform/arch (`deb/x86_64`, `deb/aarch64`, `rpm/x86_64`, `mac/aarch64`,
+   `mac/x86_64`, `win/x86_64`, `win/aarch64`) and install the main package from it. If 26.8.0 is
+   gone, use the newest version under `.../libreoffice/stable/`. Full per-platform commands:
+   [`env_setup/setup.md`](env_setup/setup.md) → *"LibreOffice — Recommended Download Source"*.
+   Package-manager fallback, only if the mirror is unreachable: macOS
+   `brew install --cask libreoffice`; Linux (Debian/Ubuntu) `sudo apt install libreoffice-core`;
+   Windows `winget install TheDocumentFoundation.LibreOffice`.
+4. **Register the binary on `PATH`, then re-verify.** An install that leaves `soffice` off the
+   executable search path looks identical to "not installed" on the next probe — that is what causes
+   the same several-hundred-MB package to be downloaded twice. **The mechanism differs per OS**
+   (Linux/macOS: symlink into `/usr/local/bin`; Windows: append the program dir to the user `PATH`
+   with `setx`). Full per-OS commands: [`env_setup/setup.md`](env_setup/setup.md) → *"Register the
+   binary on PATH"*. Re-run `soffice --version` and only continue once it prints a version.
+   Corollary: **probe before installing** — if the binary already exists on disk but off-`PATH`,
+   register it instead of reinstalling.
+5. **Only after that install has actually been attempted AND failed** may you use software already
+   on the user's machine (Excel, WPS, Numbers). Report the install failure and which verification
+   steps were skipped.
+
+> **The gate is simple: no install attempt = no substitute program.** If you have not run the
+> install command and seen it fail, using Excel/WPS/Numbers is a violation of this skill.
 
 ---
 

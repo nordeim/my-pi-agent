@@ -1,7 +1,6 @@
 # Edit Patterns — Reusable Code for Complex Edit Operations
 
-> Load this file ON DEMAND when you encounter grouping, sorting, block detection, or other complex edit patterns.
-> Do NOT load upfront for simple edits.
+> This file is part of the edit scene. **Read it whenever you are working on an edit task** — it contains tested code patterns for grouping, sorting, block detection, merging, and other complex operations.
 
 ---
 

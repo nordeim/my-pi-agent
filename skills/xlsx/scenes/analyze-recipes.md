@@ -1,6 +1,6 @@
 # Analyze Recipes — Code Patterns for Data Analysis
 
-> Load this file ON DEMAND when you need specific code patterns. Do NOT load upfront.
+> This file is part of the analyze scene. **Read it whenever you are working on an analysis task** — it contains tested code patterns for aggregation, time series, comparison, cleaning, and bridge patterns.
 
 ---
 
