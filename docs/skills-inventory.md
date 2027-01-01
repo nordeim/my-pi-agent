@@ -1,7 +1,7 @@
 # Skills Inventory — my-pi-agent
 
-> Generated 2026-12-08 by `tools/skills_docs.py` from a live scan (`tools/skills_audit.py`). **Consistent with `skills/skills-catalog.md`.**
-> **346 valid skills** (each in its own folder with a spec- and Claude-compliant `SKILL.md`), 92 unique bundled sub-skills merged from 138 copies, 7 excluded folders.
+> Generated 2027-01-01 by `tools/skills_docs.py` from a live scan (`tools/skills_audit.py`). **Consistent with `skills/skills-catalog.md`.**
+> **350 valid skills** (each in its own folder with a spec- and Claude-compliant `SKILL.md`), 92 unique bundled sub-skills merged from 138 copies, 7 excluded folders.
 
 ---
 
@@ -25,7 +25,7 @@
 7. **Planning, Workflow & Project Management** — 54 skills — [jump](#7-planning-workflow--project-management)
 8. **Documentation & Content Creation** — 39 skills — [jump](#8-documentation--content-creation)
 9. **Career, Learning & Personal Development** — 13 skills — [jump](#9-career-learning--personal-development)
-10. **DevOps, Infrastructure & External Integrations** — 17 skills — [jump](#10-devops-infrastructure--external-integrations)
+10. **DevOps, Infrastructure & External Integrations** — 21 skills — [jump](#10-devops-infrastructure--external-integrations)
 
 ---
 
@@ -1061,13 +1061,13 @@
 - **Path**: `skills/xlsx`
 - **SKILL.md**: [`skills/xlsx/SKILL.md`](/skills/xlsx/SKILL.md)
 - **Title**: XLSX — Scene-Driven Spreadsheet Workbench
-- **Files**: 21
+- **Files**: 26
 - **Structure**: engines, scenes, templates
 - **License**: Proprietary. LICENSE.txt has complete terms
 - **Author**: Z.AI
-- **Version**: 1.0
+- **Version**: 1.1
 
-> Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, read, edit, or fix an existing .xlsx, .xlsm, .csv, or .tsv file; create a new spreadsheet from scratch or from other data sources; analyze data and output results as an Excel file with charts; convert between tabular file formats (CSV/JSON/PDF → XLSX or vice versa); clean, merge, pivot, or transform tabular data. Trigger especially when the user references a spreadsheet file by name or path, says 'make a table/report/model', mentions Excel/CSV/数据分析/报表/汇总, or wants data visualization inside a spreadsheet.
+> Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, read, edit, or fix an existing .xlsx, .xlsm, .csv, or .tsv file; create a new spreadsheet from scratch or from other data sources; analyze data and output results as an Excel file with charts; convert between tabular file formats (CSV/TSV/JSON/PDF-table → XLSX, or XLSX → CSV/JSON); clean, merge, pivot, or transform tabular data. Trigger especially when the user references a spreadsheet file by name or path, says 'make a table/report/model', mentions Excel/CSV/数据分析/报表/汇总, asks to convert or export a spreadsheet (e.g. 'csv转excel', 'json转表格', 'export as CSV'), or wants data visualization inside a spreadsheet.
 
 ## 3. Full-Stack & Backend Development
 
@@ -1769,7 +1769,7 @@
 - **Path**: `skills/pdf`
 - **SKILL.md**: [`skills/pdf/SKILL.md`](/skills/pdf/SKILL.md)
 - **Title**: PDF - Document Production Workbench
-- **Files**: 41
+- **Files**: 42
 - **Structure**: references, scripts
 - **License**: Proprietary. LICENSE.txt has complete terms
 - **Author**: Z.AI
@@ -3284,13 +3284,13 @@
 - **Path**: `skills/docx`
 - **SKILL.md**: [`skills/docx/SKILL.md`](/skills/docx/SKILL.md)
 - **Title**: DOCX Creation, Editing, and Analysis
-- **Files**: 35
+- **Files**: 41
 - **Structure**: references, routes, scenes, scripts
 - **License**: Proprietary. LICENSE.txt has complete terms
 - **Author**: Z.AI
-- **Version**: 1.0
+- **Version**: 1.1
 
-> Comprehensive document creation, editing, and analysis with support for tracked changes, comments, formatting preservation, and text extraction. When GLM needs to work with professional documents (.docx files) for: (1) Creating new documents, (2) Modifying or editing content, (3) Working with tracked changes, (4) Adding comments, or any other document tasks
+> Complete DOCX document creation, editing, and analysis capabilities with support for revisions, comments, formatting preservation, and text extraction. Also handles Word format conversion: legacy .doc → .docx, DOCX → PDF, DOCX → images (PNG/JPG) for visual review or previews, and DOCX → Markdown/plain text extraction. Use for creating new documents, modifying content, handling revisions, adding comments, other professional Word document tasks, or when the user asks to convert, export, or render a Word document to another format (e.g. 'Word转PDF', 'doc转docx', 'export this docx as PDF/images').
 
 ### `docx-generation`
 
@@ -3420,14 +3420,14 @@
 - **Path**: `skills/pptx`
 - **SKILL.md**: [`skills/pptx/SKILL.md`](/skills/pptx/SKILL.md)
 - **Title**: PPT creation, editing, and analysis
-- **Files**: 14
-- **Structure**: scripts
+- **Files**: 16
+- **Structure**: references, scripts
 - **License**: Proprietary. LICENSE.txt has complete terms
 - **Author**: Z.AI
-- **Version**: 1.0
+- **Version**: 1.1
 - **Flags**: `BODY_LENGTH`
 
-> Presentation creation, editing, and analysis for .pptx files: (1) Creating new presentations, (2) Modifying or editing content, (3) Working with layouts, (4) Adding comments or speaker notes. Academic/paper-based presentations use the embedded Beamer module at end of this file (PDF output only).
+> Use this skill any time a presentation file is the primary input or output. Covers: creating new .pptx decks from scratch or from an outline/document (HTML→PPTX pipeline, or pptxgenjs / python-pptx), following the slide design best practices in references/; editing and restyling an existing .pptx; working with layouts, comments, or speaker notes; reading and extracting text/structure from a deck (markitdown); and rendering a deck to PDF (LibreOffice) or to per-slide PNG images (pdftoppm) for previews, thumbnails, or visual review. Academic/paper-based presentations use the embedded Beamer module at the end of SKILL.md (PDF output only). Trigger when the user references a .pptx file by name or path, says 'make/build a deck, slides, presentation, PPT, 幻灯片, 演示文稿, 汇报/路演材料', or asks to convert, export, render, or preview slides as PDF or images (e.g. 'PPT转PDF', 'ppt导出图片', 'turn these slides into PDF').
 
 ### `qingyan-research`
 
@@ -3725,7 +3725,7 @@
 
 ## 10. DevOps, Infrastructure & External Integrations
 
-> **17 skills** in this category.
+> **21 skills** in this category.
 
 ### `agent-dev-sandbox`
 
@@ -3774,13 +3774,24 @@
 - **Path**: `skills/github-folder-playlist`
 - **SKILL.md**: [`skills/github-folder-playlist/SKILL.md`](/skills/github-folder-playlist/SKILL.md)
 - **Title**: GitHub Folder Playlist
-- **Files**: 40
+- **Files**: 48
 - **Structure**: assets, references, scripts
 - **License**: MIT
 - **Author**: OpenClaw skill collection
-- **Version**: 2.4.0
+- **Version**: 2.6.0
 
-> Builds one self-contained HTML file that lists every file in a public GitHub repository folder as clickable links and streams the selected video or audio in-page on click with sound in Chrome and compatible browsers. Use when the user gives a github.com folder URL (owner/repo/tree/ref/path) and asks for a player, playlist, gallery or index page that plays the folder's media without downloads, or reports that raw.githubusercontent.com downloads instead of playing. Covers GitHub API enumeration, Git LFS pointers, large folders, raw-host MIME and Content-Disposition quirks, autoplay policy, codec compatibility, CSP hardening and verification. Not for private repos, HLS/DASH, transcoding or Markdown embedding.
+> Builds one self-contained HTML file that lists every file in a public GitHub repository folder as clickable links and streams the selected video or audio in-page on click, with sound where the source has an audio track, in Chrome and compatible browsers. Use when the user gives a github.com folder URL (owner/repo/tree/ref/path) and asks for a player, playlist, gallery or index page that plays the folder's media without downloads, or reports that raw.githubusercontent.com downloads instead of playing. Covers GitHub API enumeration, Git LFS pointers, large folders, raw-host MIME and Content-Disposition quirks, autoplay policy, codec compatibility, CSP hardening and verification. Not for private repos, HLS/DASH, transcoding or Markdown embedding.
+
+### `hostinger-vps-deployment`
+
+- **Path**: `skills/hostinger-vps-deployment`
+- **SKILL.md**: [`skills/hostinger-vps-deployment/SKILL.md`](/skills/hostinger-vps-deployment/SKILL.md)
+- **Title**: LedgerSG — Hostinger VPS Deployment SKILL
+- **Files**: 4
+- **Structure**: flat
+- **Flags**: `UNKNOWN_KEYS`, `BODY_LENGTH`
+
+> Deploy LedgerSG (Django 6 API + Next.js 16 web + rootless PostgreSQL 17 + Redis) onto the Hostinger shared VPS (us-sfo-web1567, CageFS, no root) and verify it with the full test battery — from SSH recon through PG/Redis/Node installation, schema load, env wiring, services, demo substrate, pytest/vitest/rls_smoke/e2e gates, VPS cleanup, and the final status report. Every workaround for this host's quirks (dead loopback TCP, blocked port 6379, no gcc, 64-CPU worker-farm EAGAIN, thread limits, host freezes) is validated in the exact form given here.
 
 ### `how-to-git-push-using-ssh-wrapper`
 
@@ -3792,6 +3803,17 @@
 - **License**: MIT
 
 > Push commits from this checkout to the GitHub SSH remote using ssh_git_wrapper_v3.py and an externally-supplied deploy key that is never stored in the repository. Use when pushing main to GitHub over SSH from a sandbox or CI environment without a resident ~/.ssh identity, when authenticating git push with a pasted or ephemeral ed25519 key, when a post-push remote-ref verification is required, or when no OpenSSH binary exists and a paramiko-backed ssh shim must be deployed.
+
+### `keeping-background-services-alive`
+
+- **Path**: `skills/keeping-background-services-alive`
+- **SKILL.md**: [`skills/keeping-background-services-alive/SKILL.md`](/skills/keeping-background-services-alive/SKILL.md)
+- **Title**: Keeping Background Services Alive
+- **Files**: 5
+- **Structure**: references, scripts
+- **Version**: 1.0.0
+
+> Keep servers, workers, bots, and monitoring jobs running in the background as an unprivileged user with setsid + nohup + bash -c, without sudo, cron, or systemd. Use whenever a process must survive terminal/SSH disconnects or persist between agent tool calls in constrained environments: AI coding sandboxes (Qwen.ai, Z.ai, code interpreters, E2B-like containers), cheap shared/CloudLinux/CageFS hosting such as Hostinger web/cloud plans, or unprivileged VPS accounts. Covers environment probing, hardened launch one-liners, single-instance flock locking, pidfiles with PID-reuse guards, crash-restart supervision with backoff, heartbeats, log capping, graceful stop, and honest persistence limits (logout killers, LVE/cgroup reapers, sandbox timeouts, reboots).
 
 ### `land-and-deploy`
 
@@ -3838,6 +3860,17 @@
 
 > Multi search engine integration with 8 domestic (CN) search engines. Supports advanced search operators, time filters, site search, and WeChat article search. No API keys required.
 
+### `office-agent-sandbox`
+
+- **Path**: `skills/office-agent-sandbox`
+- **SKILL.md**: [`skills/office-agent-sandbox/SKILL.md`](/skills/office-agent-sandbox/SKILL.md)
+- **Title**: Office Agent Sandbox (trusted workloads, low cost)
+- **Files**: 8
+- **Structure**: references, scripts
+- **Version**: 1.0.0
+
+> Set up a cost-efficient, relatively isolated sandbox for running already-tested (trusted) office-productivity agents: spreadsheet/PDF automation, email/calendar API integrations, RAG document pipelines, scheduled data jobs. Use whenever the user wants to run vetted agent workloads safely on a cheap KVM VPS (e.g., Hostinger), a home lab, or an existing shared/CloudLinux/CageFS hosting account: choose and configure rootless Podman/Docker, bubblewrap, unshare, or plain-venv tracks with cgroup v2 resource caps, read-only filesystems, dropped capabilities, network isolation or an egress allowlist proxy, uv-managed Python environments, and systemd/Quadlet persistence. Not for untrusted or unreviewed LLM-generated code (escalate to gVisor/Firecracker instead).
+
 ### `rootless-postgresql`
 
 - **Path**: `skills/rootless-postgresql`
@@ -3860,6 +3893,17 @@
 - **Flags**: `METADATA_NON_STRING`, `UNKNOWN_KEYS`
 
 > Skill 查找器 \| Skill Finder. 帮助发现和安装 ClawHub Skills \| Discover and install ClawHub Skills. 回答'有什么技能可以X'、'找一个技能' \| Answers 'what skill can X', 'find a skill'. 触发词：找 skill、find skill、搜索 skill.
+
+### `spa-content-extraction`
+
+- **Path**: `skills/spa-content-extraction`
+- **SKILL.md**: [`skills/spa-content-extraction/SKILL.md`](/skills/spa-content-extraction/SKILL.md)
+- **Title**: SPA & Gated-Page Content Extraction
+- **Files**: 2
+- **Structure**: flat
+- **Version**: 1.1.0
+
+> Recover the full text content of JavaScript-rendered pages, slide decks, and SPAs when normal fetching or web-extraction tools return only an app shell, a platform banner, or "Slide 1 of N". Inspects raw HTML, follows iframe/embed variants gated by Sec-Fetch-Dest fetch-metadata headers, mines content payloads (template literals, JSON islands) out of minified JS bundles using content anchors, verifies completeness against declared slide/section counts, and traces every downstream summary claim back to extracted source text. Use when a URL's extracted content is suspiciously short, slides or sections are missing, or a fetch returns a wrapper page instead of the visible content.
 
 ### `task-review`
 
@@ -3956,7 +4000,7 @@
 | Skills | Body similarity | Note |
 |---|---|---|
 | `greploop` ↔ `greploop-apps` | 90.3% | per its description, `greploop-apps` is identical except it tags `@greptile-apps` (bypasses the file-count limit on huge PRs) |
-| `pdf` ↔ `pdf-old-20260806` | 97.7% | archived dated snapshot of `pdf`; prefer `pdf` |
+| `pdf` ↔ `pdf-old-20260806` | 96.9% | archived dated snapshot of `pdf`; prefer `pdf` |
 | `skill-creator` ↔ `skill-creator-zai` | 99.6% | same scope and content; keep one |
 
 ### Curated overlap notes
@@ -4104,9 +4148,9 @@ A folder is indexed only if `skills/<folder>/SKILL.md` exists and passes both ru
 - **Agent Skills specification** (<https://agentskills.io/specification>): `name` 1-64 chars, lowercase letters/digits/single hyphens, not starting or ending with a hyphen, equal to the folder name; `description` 1-1024 chars; `compatibility` <= 500 chars; well-formed YAML frontmatter.
 - **Claude platform rules**: no `anthropic`/`claude` in `name`; no XML tags in `name` or `description`.
 
-Spec deviations that Claude Code accepts are *warnings*, not exclusions (YAML-list `allowed-tools`, non-string `metadata` values, non-spec top-level keys such as `author`/`version`, bodies over 500 lines). Warning counts across indexed skills: `ALLOWED_TOOLS_LIST` x32, `BODY_LENGTH` x104, `METADATA_NON_STRING` x17, `UNKNOWN_KEYS` x133.
+Spec deviations that Claude Code accepts are *warnings*, not exclusions (YAML-list `allowed-tools`, non-string `metadata` values, non-spec top-level keys such as `author`/`version`, bodies over 500 lines). Warning counts across indexed skills: `ALLOWED_TOOLS_LIST` x32, `BODY_LENGTH` x105, `METADATA_NON_STRING` x17, `UNKNOWN_KEYS` x134.
 
-Result: **346 valid top-level skills** of 353 folders with a `SKILL.md`; 7 excluded; 22 grouping folders; 125 nested `SKILL.md` files inside valid skills are parts of those skills and are not indexed separately.
+Result: **350 valid top-level skills** of 357 folders with a `SKILL.md`; 7 excluded; 22 grouping folders; 125 nested `SKILL.md` files inside valid skills are parts of those skills and are not indexed separately.
 
 ### Excluded: top-level folders with an invalid `SKILL.md` (7)
 
